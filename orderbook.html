@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ETH Book">
+<meta name="format-detection" content="telephone=no">
+<title>ETHUSDT Order Book</title>
+<style>
+  :root {
+    /* light theme: white ground, black ink (same tokens as Momentum) */
+    --bg: #fff;
+    --fg: #000;
+    --fg2: rgba(0, 0, 0, .80);
+    --fg3: rgba(0, 0, 0, .62);
+    --fg4: rgba(0, 0, 0, .44);
+    --ln: rgba(0, 0, 0, .14);
+    --ln2: rgba(0, 0, 0, .28);
+    --ln3: rgba(0, 0, 0, .46);
+    --f1: rgba(0, 0, 0, .04);
+    --f2: rgba(0, 0, 0, .08);
+    --f3: rgba(0, 0, 0, .14);
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
+    --row: 24px;
+    --pad: 10px;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+  body {
+    margin: 0 auto; max-width: 560px; min-height: 100vh; min-height: 100dvh;
+    background: var(--bg); color: var(--fg);
+    font: 13px/1.35 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  button, select { font: inherit; color: inherit; }
+
+  /* ---------- pinned header: price, chart, settings, column names ---------- */
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--ln2); }
+  @media (max-height: 520px) { .top { position: static; } }       /* phone held sideways: let the header scroll away */
+  .title { display: flex; align-items: baseline; gap: 10px; padding: 7px var(--pad) 3px; }
+  .title h1 { margin: 0; font: 600 14px var(--sans); letter-spacing: .01em; white-space: nowrap; }
+  .title h1 span { font-weight: 400; color: var(--fg3); margin-left: 4px; }
+  .last { font: 600 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+  .status { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg2); white-space: nowrap; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--fg); background: transparent; flex: none; }
+  .status[data-state="live"] .dot { background: var(--fg); }
+  .status[data-state="offline"] .dot { border-style: dashed; }
+
+  /* ---------- chart ---------- */
+  .chartwrap { position: relative; height: 200px; border-top: 1px solid var(--ln); overflow: hidden; }
+  #chart { position: absolute; inset: 0; }
+  .chart-tag { position: absolute; z-index: 3; left: var(--pad); top: 5px; font: 11px var(--mono); color: var(--fg3); pointer-events: none; }
+  .chart-msg { position: absolute; z-index: 3; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 24px; text-align: center; font-size: 12px; color: var(--fg3); background: rgba(255, 255, 255, .88); }
+  .chart-msg[hidden] { display: none; }
+  .latest { position: absolute; z-index: 4; right: 62px; bottom: 30px; height: 28px; padding: 0 10px; border: 1px solid var(--ln2); border-radius: 14px; background: var(--bg); font-size: 12px; cursor: pointer; }
+  .latest[hidden] { display: none; }
+  .grip { height: 18px; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--ln); cursor: ns-resize; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .grip i { width: 44px; height: 4px; border-radius: 2px; background: var(--ln2); }
+  .grip:active i, .grip.drag i { background: var(--fg2); }
+
+  /* ---------- settings bar ---------- */
+  .settings { display: flex; align-items: center; gap: 8px; padding: 2px var(--pad) 7px; }
+  .settings .lbl { color: var(--fg3); font-size: 12px; margin-right: 2px; }
+  .settings .meta { margin-left: auto; color: var(--fg3); font-size: 12px; white-space: nowrap; }
+  .step { width: 44px; height: 40px; flex: none; border: 1px solid var(--ln2); border-radius: 6px; background: var(--bg); font: 500 20px/1 var(--mono); padding: 0; cursor: pointer; }
+  .step:active { background: var(--f3); }
+  .step:disabled { color: var(--fg4); border-color: var(--ln); cursor: default; }
+  .sel { position: relative; flex: none; }
+  .sel select {
+    -webkit-appearance: none; appearance: none; height: 40px; min-width: 84px; padding: 0 26px 0 12px;
+    border: 1px solid var(--ln3); border-radius: 6px; background: var(--bg);
+    font: 600 16px/1 var(--mono);            /* 16px keeps iOS from zooming on focus */
+    font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  .sel::after { content: ""; position: absolute; right: 10px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border-right: 1.5px solid var(--fg2); border-bottom: 1.5px solid var(--fg2); transform: rotate(45deg); pointer-events: none; }
+  button:focus-visible, select:focus-visible, .grip:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+  /* ---------- message bar ---------- */
+  .msg { display: none; padding: 6px var(--pad); border-top: 1px solid var(--ln); background: var(--f1); font-size: 12px; color: var(--fg2); }
+  .msg.on { display: block; }
+
+  /* ---------- best prices ---------- */
+  .best { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 8px; padding: 4px var(--pad) 5px; border-top: 1px solid var(--ln); }
+  .best .k { display: block; font-size: 10.5px; color: var(--fg3); }
+  .best .v { font: 600 15px/1.25 var(--mono); font-variant-numeric: tabular-nums; }
+  .best .b { text-align: right; }
+  .best .a { text-align: left; }
+  .best .s { text-align: center; }
+  .best .s .v { font-weight: 400; font-size: 12.5px; color: var(--fg2); }
+
+  /* ---------- book: bids on the left, asks on the right ---------- */
+  .cols, .row { display: grid; grid-template-columns: 1fr 1fr; }
+  .cols { border-top: 1px solid var(--ln); font-size: 10.5px; color: var(--fg3); }
+  .half { position: relative; display: grid; align-items: center; column-gap: 8px; padding: 0 var(--pad); min-width: 0; }
+  .half.bid { grid-template-columns: minmax(0, 1fr) auto; border-right: 1px solid var(--ln2); }
+  .half.ask { grid-template-columns: auto minmax(0, 1fr); }
+  .cols .half { height: 20px; }
+  .row .half { height: var(--row); font: 12.5px/var(--row) var(--mono); font-variant-numeric: tabular-nums; }
+  .half > span { position: relative; z-index: 1; white-space: nowrap; overflow: hidden; }
+  .bid .qty { text-align: left; }
+  .bid .px  { text-align: right; }
+  .ask .px  { text-align: left; }
+  .ask .qty { text-align: right; }
+  .row .px { color: var(--fg2); }
+  .row + .row .half { border-top: 1px solid var(--f1); }
+
+  /* depth bars grow outward from the centre line */
+  .bar { position: absolute; z-index: 0; top: 1px; bottom: 1px; left: 0; right: 0; pointer-events: none; transform: scaleX(0); will-change: transform; }
+  .bid .bar { background: rgba(0, 0, 0, .15); transform-origin: right center; }
+  .ask .bar { background: rgba(0, 0, 0, .065); transform-origin: left center; }
+
+  /* best bin of each side */
+  .row.top .half { font-weight: 600; }
+  .row.top .px { color: var(--fg); }
+
+  /* grey pulse when the best bin moves to a different bin */
+  .flash { position: absolute; z-index: 0; top: 2px; bottom: 2px; left: 3px; right: 3px; border-radius: 3px; background: rgba(0, 0, 0, .2); opacity: 0; pointer-events: none; }
+  .flash.go { animation: pulse .6s ease-out; }
+  @keyframes pulse { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* rows beyond the snapshot are only partly known */
+  .half.partial > span { color: var(--fg4); }
+  .half.partial .bar { opacity: .45; }
+  .half.empty > span { color: var(--fg4); }
+
+  /* shown while the connection is being rebuilt */
+  body.stale .book, body.stale .best .v, body.stale .last { opacity: .4; }
+
+  .foot { padding: 10px var(--pad) calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ln2); color: var(--fg3); font-size: 11.5px; line-height: 1.5; }
+  .foot p { margin: 0 0 4px; }
+  .foot .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 350px) {
+    :root { --pad: 7px; }
+    .row .half { font-size: 11.5px; }
+    .settings .meta { display: none; }
+    .last { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top" id="top">
+  <div class="title">
+    <h1>ETHUSDT<span>Spot</span></h1>
+    <span class="last" id="lastPx" aria-label="Last price">&ndash;</span>
+    <span class="status" id="status" data-state="connecting" role="status" aria-live="polite"><i class="dot"></i><span id="statusText">Connecting</span></span>
+  </div>
+
+  <div class="chartwrap" id="chartWrap">
+    <div id="chart" aria-label="ETHUSDT 1 minute candlestick chart"></div>
+    <span class="chart-tag">1m</span>
+    <div class="chart-msg" id="chartMsg">Loading chart</div>
+    <button class="latest" id="btnLatest" type="button" hidden>Latest &rsaquo;</button>
+  </div>
+  <div class="grip" id="grip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the chart. Double tap to reset." tabindex="0"><i></i></div>
+
+  <div class="settings" role="group" aria-label="Settings">
+    <span class="lbl" id="binLbl">Bin size</span>
+    <button class="step" id="binDown" type="button" aria-label="Smaller bin">&minus;</button>
+    <span class="sel"><select id="binSel" aria-labelledby="binLbl"></select></span>
+    <button class="step" id="binUp" type="button" aria-label="Larger bin">+</button>
+    <span class="meta">50 levels / side</span>
+  </div>
+
+  <div class="msg" id="msg" role="alert"></div>
+
+  <div class="best">
+    <div class="b"><span class="k">Best bid</span><span class="v" id="bestBid">&ndash;</span></div>
+    <div class="s"><span class="k">Spread</span><span class="v" id="spread">&ndash;</span></div>
+    <div class="a"><span class="k">Best ask</span><span class="v" id="bestAsk">&ndash;</span></div>
+  </div>
+
+  <div class="cols" aria-hidden="true">
+    <div class="half bid"><span class="qty">Bid ETH</span><span class="px">Price</span></div>
+    <div class="half ask"><span class="px">Price</span><span class="qty">Ask ETH</span></div>
+  </div>
+</header>
+
+<main class="book" id="book" aria-label="Order book, bids on the left and asks on the right"></main>
+
+<footer class="foot">
+  <p id="footBins">Each row is one price bin, labelled by its lower edge.</p>
+  <p id="footCov">Waiting for the order book.</p>
+  <p id="footTime" class="mono"></p>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =====================================================================================
+     CONSTANTS
+     ===================================================================================== */
+  const SYMBOL = 'ETHUSDT';
+  // Spot streams: order book changes once per second, last price once per second, 1 minute candles
+  const STREAMS = ['ethusdt@depth', 'ethusdt@miniTicker', 'ethusdt@kline_1m'];
+  const REST_BASES = ['https://api.binance.com', 'https://data-api.binance.vision', 'https://api-gcp.binance.com', 'https://api1.binance.com'];
+  const WS_BASES = ['wss://stream.binance.com:9443', 'wss://stream.binance.com:443', 'wss://data-stream.binance.vision'];
+  const SNAPSHOT_LIMIT = 5000;                          // most levels per side Binance returns; request weight 250
+  const LEVELS = 50;                                    // bins shown per side
+  const BIN_MIN = 1, BIN_MAX = 30, BIN_DEFAULT = 10;    // USDT
+  const PRICE_SCALE = 100;                              // prices are held as whole cents
+  const QTY_SCALE = 1e8;                                // amounts are held as whole 1e-8 ETH, so sums and comparisons are exact
+  // one display tick per second: book, price and chart are redrawn together
+  const TICK_SETTLE_MS = 120;                           // wait this long after a book event so the price of the same second is in
+  const TICK_MIN_GAP_MS = 900, TICK_IDLE_MS = 1500;
+  const RECONNECT_MS = [1000, 2000, 4000, 8000, 15000, 30000];
+  const OPEN_TIMEOUT_MS = 8000, SILENCE_MS = 15000, WAKE_STALE_MS = 5000;
+  const REST_TIMEOUT_MS = 12000, SNAPSHOT_MIN_GAP_MS = 3000, SNAPSHOT_MAX_TRIES = 8;
+  const BUFFER_MAX = 600;
+  const REFRESH_CHECK_MS = 20000, REFRESH_MIN_GAP_MS = 60000, REFRESH_RATIO = 0.6;
+  const CROSSED_MAX_TICKS = 10;
+  const KLINE_LIMIT = 500, CANDLE_KEEP = 1500, CANDLE_MS = 60000, HISTORY_RETRIES = 5;
+  const CHART_DEFAULT = 200, CHART_MIN = 110, CHART_MAX = 520;
+  const STORE_BIN = 'ethbook.bin', STORE_CHART = 'ethbook.chartHeight';
+  const LWC = {
+    url: 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js',
+    integrity: 'sha384-KkYqTZlM13Zya6fVUF3IGCBOQ1ehFeJVVgxaVvD/0MebineF9EI8Jkd3NnWNChqN'
+  };
+  const CANDLE = { up: '#2ebd85', down: '#f6465d', upVol: 'rgba(46, 189, 133, .42)', downVol: 'rgba(246, 70, 93, .42)' };
+  const MONO = '"JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace';
+
+  /* =====================================================================================
+     STATE
+     ===================================================================================== */
+  const S = {
+    bin: BIN_DEFAULT,
+    bids: new Map(), asks: new Map(),                   // price in cents -> amount in 1e-8 ETH
+    cov: { bidLow: Infinity, askHigh: -Infinity },      // every level between these two prices is known
+    span: { bid: 0, ask: 0 },                           // how far the latest snapshot reached on each side
+    best: { bid: 0, ask: 0 },
+    px: 0, pxAt: 0,                                     // last traded price in cents, and its exchange time
+    lastU: 0, synced: false, awaiting: false, buffer: [], snapToken: 0, pendingSnap: null,
+    ws: null, wsIdx: 0, restIdx: 0, attempt: 0, gen: 0, reconnectTimer: 0,
+    lastMsgAt: 0, lastEventTime: 0, lastSnapAt: 0, backoffUntil: 0,
+    status: 'connecting', stale: false, crossed: 0,
+    tickTimer: 0, lastTickAt: 0,
+    prevTop: { bid: null, ask: null },
+    counts: { snapshots: 0, refreshes: 0, resyncs: 0, renders: 0, ticks: 0, pulses: { bid: 0, ask: 0 } }
+  };
+  // chart state: bars are { t: open time in ms, o, h, l, c, v }
+  const C = { chart: null, candle: null, vol: null, bars: [], full: false, last: false, touched: -1, klineAt: 0, histBusy: false, histTries: 0, histLoads: 0, height: CHART_DEFAULT, failed: false };
+
+  /* =====================================================================================
+     SMALL HELPERS
+     ===================================================================================== */
+  const $ = id => document.getElementById(id);
+  const els = {};
+  ['status', 'statusText', 'lastPx', 'chartWrap', 'chart', 'chartMsg', 'btnLatest', 'grip', 'binDown', 'binUp', 'binSel', 'msg', 'bestBid', 'bestAsk', 'spread', 'book', 'footBins', 'footCov', 'footTime'].forEach(id => { els[id] = $(id); });
+
+  const NF0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+  const NF2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtBin = cents => NF0.format(cents / PRICE_SCALE);
+  const fmtPx = cents => NF2.format(cents / PRICE_SCALE);
+  const fmtQty = e8 => NF2.format(e8 / QTY_SCALE);
+  const toCents = s => Math.round(parseFloat(s) * PRICE_SCALE);
+  const toE8 = s => Math.round(parseFloat(s) * QTY_SCALE);
+  const pad2 = n => String(n).padStart(2, '0');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const setText = (el, text) => { if (el._t !== text) { el._t = text; el.textContent = text; } };
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function loadInt(key, lo, hi, fallback) {
+    try { const v = parseInt(localStorage.getItem(key), 10); if (v >= lo && v <= hi) return v; } catch (e) { /* storage unavailable */ }
+    return fallback;
+  }
+  function saveInt(key, v) { try { localStorage.setItem(key, String(v)); } catch (e) { /* storage unavailable */ } }
+
+  const STATUS_TEXT = { connecting: 'Connecting', syncing: 'Loading book', live: 'Live', reconnecting: 'Reconnecting', offline: 'Offline' };
+  function setStatus(state) {
+    S.status = state;
+    if (els.status.dataset.state !== state) els.status.dataset.state = state;
+    setText(els.statusText, STATUS_TEXT[state] || state);
+  }
+  function showMsg(text) { setText(els.msg, text); els.msg.classList.add('on'); }
+  function hideMsg() { els.msg.classList.remove('on'); }
+
+  // GET a Binance market-data path, trying each address in turn (some are blocked in some countries)
+  async function fetchJson(path) {
+    let lastErr = new Error('no endpoint');
+    for (let k = 0; k < REST_BASES.length; k++) {
+      const idx = (S.restIdx + k) % REST_BASES.length;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), REST_TIMEOUT_MS);
+      try {
+        const res = await fetch(REST_BASES[idx] + path, { signal: ctl.signal, cache: 'no-store' });
+        if (res.status === 429 || res.status === 418) {
+          const ra = parseInt(res.headers.get('Retry-After'), 10);
+          S.backoffUntil = Date.now() + (ra > 0 ? ra * 1000 : (res.status === 418 ? 300000 : 60000));
+          const err = new Error('Binance rate limit (HTTP ' + res.status + ')'); err.rateLimited = true; throw err;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const j = await res.json();
+        S.restIdx = idx;
+        return j;
+      } catch (err) {
+        lastErr = err;
+        if (err.rateLimited) break;                     // the limit is per IP address, another host will not help
+      } finally { clearTimeout(timer); }
+    }
+    throw lastErr;
+  }
+
+  /* =====================================================================================
+     DOM: 50 rows, bid half on the left, ask half on the right
+     ===================================================================================== */
+  const rows = [];
+  const flashEl = { bid: null, ask: null };
+  const flashAnim = { bid: null, ask: null };
+
+  function buildRows() {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < LEVELS; i++) {
+      const row = document.createElement('div');
+      row.className = i === 0 ? 'row top' : 'row';
+      row.innerHTML =
+        '<div class="half bid empty"><i class="bar"></i>' + (i === 0 ? '<i class="flash"></i>' : '') + '<span class="qty">–</span><span class="px">–</span></div>' +
+        '<div class="half ask empty"><i class="bar"></i>' + (i === 0 ? '<i class="flash"></i>' : '') + '<span class="px">–</span><span class="qty">–</span></div>';
+      const bid = row.firstChild, ask = row.lastChild;
+      rows.push({
+        bid: { side: 'bid', half: bid, bar: bid.querySelector('.bar'), qty: bid.querySelector('.qty'), px: bid.querySelector('.px'), q: -1, p: -2, w: -1, cls: 'empty' },
+        ask: { side: 'ask', half: ask, bar: ask.querySelector('.bar'), qty: ask.querySelector('.qty'), px: ask.querySelector('.px'), q: -1, p: -2, w: -1, cls: 'empty' }
+      });
+      if (i === 0) { flashEl.bid = bid.querySelector('.flash'); flashEl.ask = ask.querySelector('.flash'); }
+      frag.appendChild(row);
+    }
+    els.book.appendChild(frag);
+  }
+
+  function pulse(side) {
+    S.counts.pulses[side]++;
+    const el = flashEl[side];
+    if (typeof el.animate === 'function') {
+      if (flashAnim[side]) flashAnim[side].cancel();
+      flashAnim[side] = el.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 600, easing: 'ease-out' });
+    } else {
+      el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+    }
+  }
+  function resetTop() { S.prevTop.bid = null; S.prevTop.ask = null; }
+
+  /* =====================================================================================
+     LOCAL ORDER BOOK
+     Binance procedure: open the stream and buffer events, fetch a snapshot, drop events the
+     snapshot already contains, then apply the rest in order. A break in the update ids
+     means the book can no longer be trusted, so it is rebuilt.
+     ===================================================================================== */
+  function applySide(map, levels) {
+    if (!levels) return;
+    for (let i = 0; i < levels.length; i++) {
+      const p = toCents(levels[i][0]), q = toE8(levels[i][1]);
+      if (q > 0) map.set(p, q); else map.delete(p);
+    }
+  }
+
+  function applyEvent(ev) {
+    if (ev.u <= S.lastU) return true;                   // already contained in the book
+    if (ev.U > S.lastU + 1) {                           // one or more updates were missed
+      S.counts.resyncs++;
+      S.stale = true; resetTop();
+      S.buffer = [ev];
+      startSnapshot(true);
+      render();
+      return false;
+    }
+    applySide(S.bids, ev.b);
+    applySide(S.asks, ev.a);
+    S.lastU = ev.u;
+    if (ev.E) S.lastEventTime = ev.E;
+    return true;
+  }
+
+  function onDepth(ev) {
+    if (S.awaiting) {
+      S.buffer.push(ev);
+      if (S.buffer.length > BUFFER_MAX) { showMsg('The order book snapshot is not arriving. Reconnecting.'); scheduleReconnect(false); return; }
+      if (S.pendingSnap) { const w = S.pendingSnap; S.pendingSnap = null; runSnapshot(w.token, w.gen, w.fresh, 0); }
+    }
+    if (S.synced && applyEvent(ev)) scheduleTick();
+  }
+
+  function onMessage(raw) {
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+    const d = m && m.data ? m.data : m;
+    if (!d || !d.e) return;
+    S.lastMsgAt = Date.now();
+    if (d.e === 'depthUpdate') onDepth(d);
+    else if (d.e === '24hrMiniTicker') { if (d.E >= S.pxAt) { S.px = toCents(d.c); S.pxAt = d.E; } }
+    else if (d.e === 'kline') onKline(d);
+  }
+
+  /* Replace the book with a snapshot. With carry = true the stream never broke, so levels the
+     old book knew outside the new snapshot's range are still exact and are kept. */
+  function installSnapshot(snap, carry) {
+    const nb = new Map(), na = new Map();
+    let bLow = Infinity, bHigh = -Infinity, aLow = Infinity, aHigh = -Infinity;
+    for (let i = 0; i < snap.bids.length; i++) {
+      const p = toCents(snap.bids[i][0]), q = toE8(snap.bids[i][1]);
+      if (q > 0) nb.set(p, q);
+      if (p < bLow) bLow = p; if (p > bHigh) bHigh = p;
+    }
+    for (let i = 0; i < snap.asks.length; i++) {
+      const p = toCents(snap.asks[i][0]), q = toE8(snap.asks[i][1]);
+      if (q > 0) na.set(p, q);
+      if (p > aHigh) aHigh = p; if (p < aLow) aLow = p;
+    }
+    // fewer levels than the limit means that side of the book was returned in full
+    const covBid = snap.bids.length < SNAPSHOT_LIMIT ? 0 : bLow;
+    const covAsk = snap.asks.length < SNAPSHOT_LIMIT ? Infinity : aHigh;
+    if (carry) {
+      S.bids.forEach((q, p) => { if (p < covBid) nb.set(p, q); });
+      S.asks.forEach((q, p) => { if (p > covAsk) na.set(p, q); });
+      S.cov.bidLow = Math.min(S.cov.bidLow, covBid);
+      S.cov.askHigh = Math.max(S.cov.askHigh, covAsk);
+    } else {
+      S.cov.bidLow = covBid; S.cov.askHigh = covAsk;
+    }
+    S.span.bid = covBid === 0 ? Infinity : bHigh - bLow;
+    S.span.ask = covAsk === Infinity ? Infinity : aHigh - aLow;
+    S.bids = nb; S.asks = na;
+    S.lastU = snap.lastUpdateId;
+  }
+
+  async function fetchSnapshot() {
+    const j = await fetchJson('/api/v3/depth?symbol=' + SYMBOL + '&limit=' + SNAPSHOT_LIMIT);
+    if (!j || typeof j.lastUpdateId !== 'number' || !Array.isArray(j.bids) || !Array.isArray(j.asks)) throw new Error('unexpected response');
+    S.counts.snapshots++;
+    return j;
+  }
+
+  function startSnapshot(fresh) {
+    const token = ++S.snapToken;
+    S.awaiting = true;
+    if (fresh) { S.synced = false; setStatus('syncing'); } else { S.buffer = []; S.counts.refreshes++; }
+    // the snapshot is requested once at least one stream event is buffered, so it can be checked against the stream
+    if (S.buffer.length) { S.pendingSnap = null; runSnapshot(token, S.gen, fresh, 0); }
+    else S.pendingSnap = { token, gen: S.gen, fresh };
+  }
+
+  async function runSnapshot(token, gen, fresh, tries) {
+    const current = () => token === S.snapToken && gen === S.gen;
+    const giveUp = text => {
+      if (fresh) { showMsg(text); scheduleReconnect(false); }
+      else { S.awaiting = false; S.buffer = []; S.pendingSnap = null; }   // a failed refresh leaves the working book untouched
+    };
+    const wait = Math.max(S.lastSnapAt + SNAPSHOT_MIN_GAP_MS - Date.now(), S.backoffUntil - Date.now(), 0);
+    if (wait > 0) await sleep(wait);
+    if (!current()) return;
+    S.lastSnapAt = Date.now();
+    let snap;
+    try { snap = await fetchSnapshot(); }
+    catch (err) { if (current()) giveUp('Could not load the order book (' + (err && err.name === 'AbortError' ? 'timed out' : (err && err.message) || 'network error') + '). Retrying.'); return; }
+    if (!current()) return;
+
+    let i = 0;
+    while (i < S.buffer.length && S.buffer[i].u <= snap.lastUpdateId) i++;
+    const pending = S.buffer.slice(i);
+    if (pending.length && pending[0].U > snap.lastUpdateId + 1) {
+      // the snapshot is older than the first buffered event; ask for a newer one
+      if (tries + 1 >= SNAPSHOT_MAX_TRIES) { giveUp('The order book snapshot keeps arriving out of date. Reconnecting.'); return; }
+      runSnapshot(token, gen, fresh, tries + 1);
+      return;
+    }
+    installSnapshot(snap, !fresh && S.synced);
+    S.awaiting = false; S.buffer = [];
+    S.synced = true; S.stale = false; S.attempt = 0; S.crossed = 0;
+    for (let k = 0; k < pending.length; k++) { if (!applyEvent(pending[k])) return; }
+    setStatus('live'); hideMsg();
+    if (fresh) tick(); else scheduleTick();
+  }
+
+  /* =====================================================================================
+     CONNECTION
+     ===================================================================================== */
+  function closeSocket() {
+    const ws = S.ws; S.ws = null;
+    if (!ws) return;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try { ws.close(); } catch (e) { /* already closed */ }
+  }
+
+  function connect() {
+    clearTimeout(S.reconnectTimer);
+    closeSocket();
+    const gen = ++S.gen;
+    S.synced = false; S.awaiting = false; S.buffer = []; S.pendingSnap = null;
+    setStatus(S.attempt ? 'reconnecting' : 'connecting');
+    let ws;
+    try { ws = new WebSocket(WS_BASES[S.wsIdx] + '/stream?streams=' + STREAMS.join('/')); }
+    catch (e) { S.wsIdx = (S.wsIdx + 1) % WS_BASES.length; scheduleReconnect(false); return; }
+    S.ws = ws;
+    let opened = false;
+    const fail = () => {
+      if (gen !== S.gen) return;
+      clearTimeout(openTimer);
+      if (!opened) S.wsIdx = (S.wsIdx + 1) % WS_BASES.length;   // this address is not reachable, try the next one
+      scheduleReconnect(false);
+    };
+    const openTimer = setTimeout(() => { if (!opened) fail(); }, OPEN_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (gen !== S.gen) return;
+      opened = true; clearTimeout(openTimer); S.lastMsgAt = Date.now();
+      startSnapshot(true);
+      C.histTries = 0; loadHistory();                    // also fills any candles missed while disconnected
+    };
+    ws.onmessage = e => { if (gen === S.gen) onMessage(e.data); };
+    ws.onclose = fail;
+    ws.onerror = fail;
+  }
+
+  function scheduleReconnect(immediate) {
+    S.gen++;                                            // anything still arriving from the old socket or snapshot is ignored
+    closeSocket();
+    S.synced = false; S.awaiting = false; S.buffer = []; S.pendingSnap = null;
+    if (S.bids.size || S.asks.size) S.stale = true;
+    resetTop();
+    const wait = immediate ? 0 : RECONNECT_MS[Math.min(S.attempt, RECONNECT_MS.length - 1)];
+    S.attempt++;
+    setStatus(navigator.onLine === false ? 'offline' : 'reconnecting');
+    clearTimeout(S.reconnectTimer);
+    S.reconnectTimer = setTimeout(connect, wait);
+    render();
+  }
+
+  function wake() {
+    if (document.hidden) return;
+    const ws = S.ws;
+    if (ws && ws.readyState === 0) return;              // already connecting
+    const open = ws && ws.readyState === 1;
+    if (!open || Date.now() - S.lastMsgAt > WAKE_STALE_MS) { S.attempt = 0; scheduleReconnect(true); }
+    else tick();
+  }
+
+  // the streams send at least one message a second, so silence means the connection is dead
+  setInterval(() => {
+    if (document.hidden) return;
+    const ws = S.ws;
+    if (ws && ws.readyState === 1 && Date.now() - S.lastMsgAt > SILENCE_MS) scheduleReconnect(true);
+  }, 5000);
+
+  // when price has drifted toward the edge of what the snapshot covered, take a new snapshot
+  setInterval(() => {
+    if (document.hidden || !S.synced || S.awaiting) return;
+    if (Date.now() - S.lastSnapAt < REFRESH_MIN_GAP_MS) return;
+    if (!S.best.bid || !S.best.ask) return;
+    const bidLeft = S.cov.bidLow === 0 ? Infinity : S.best.bid - S.cov.bidLow;
+    const askLeft = S.cov.askHigh === Infinity ? Infinity : S.cov.askHigh - S.best.ask;
+    if (bidLeft < S.span.bid * REFRESH_RATIO || askLeft < S.span.ask * REFRESH_RATIO) startSnapshot(false);
+  }, REFRESH_CHECK_MS);
+
+  /* =====================================================================================
+     DISPLAY TICK: once per second the book, the price and the chart are redrawn together
+     ===================================================================================== */
+  function tick() {
+    clearTimeout(S.tickTimer); S.tickTimer = 0;
+    S.lastTickAt = Date.now(); S.counts.ticks++;
+    render(true);
+    setText(els.lastPx, S.px ? fmtPx(S.px) : '–');
+    chartTick();
+  }
+  function scheduleTick() {
+    if (S.tickTimer) return;
+    S.tickTimer = setTimeout(tick, Math.max(TICK_SETTLE_MS, S.lastTickAt + TICK_MIN_GAP_MS - Date.now()));
+  }
+  // keeps the price and chart moving while the book is being rebuilt
+  setInterval(() => { if (!S.tickTimer && Date.now() - S.lastTickAt >= TICK_IDLE_MS) tick(); }, 500);
+
+  /* =====================================================================================
+     BINNING AND RENDER
+     bin(p) = floor(p / size) * size, so a bin [lower, lower + size) is labelled by its lower
+     edge. Bids and asks are summed separately even when both best prices share a bin.
+     ===================================================================================== */
+  function aggregate(map, binC, wantMax) {
+    const agg = new Map();
+    let best = wantMax ? -Infinity : Infinity;
+    map.forEach((q, p) => {
+      const lo = Math.floor(p / binC) * binC;
+      agg.set(lo, (agg.get(lo) || 0) + q);
+      if (wantMax ? p > best : p < best) best = p;
+    });
+    return { agg, best };
+  }
+
+  function paintHalf(cell, lo, q, cls, max) {
+    if (cell.p !== lo) { cell.p = lo; setText(cell.px, lo >= 0 ? fmtBin(lo) : '–'); }
+    if (cell.q !== q) { cell.q = q; setText(cell.qty, q > 0 ? fmtQty(q) : '–'); }
+    const w = max > 0 && q > 0 ? Math.max(0.004, Math.round(q / max * 1000) / 1000) : 0;
+    if (cell.w !== w) { cell.w = w; cell.bar.style.transform = 'scaleX(' + w + ')'; }
+    if (cell.cls !== cls) { cell.cls = cls; cell.half.className = 'half ' + cell.side + (cls ? ' ' + cls : ''); }
+  }
+
+  function blankBook() {
+    for (let i = 0; i < LEVELS; i++) { paintHalf(rows[i].bid, -1, 0, 'empty', 0); paintHalf(rows[i].ask, -1, 0, 'empty', 0); }
+    setText(els.bestBid, '–'); setText(els.bestAsk, '–'); setText(els.spread, '–');
+  }
+
+  function render(isTick) {
+    S.counts.renders++;
+    document.body.classList.toggle('stale', S.stale);
+    const binC = S.bin * PRICE_SCALE;
+    setText(els.footBins, 'Each row is one $' + S.bin + ' bin, labelled by its lower edge: a row marked P holds prices from P up to, but not including, P + ' + S.bin + '.');
+    if (!S.bids.size || !S.asks.size) { blankBook(); return; }
+
+    const B = aggregate(S.bids, binC, true), A = aggregate(S.asks, binC, false);
+    S.best.bid = B.best; S.best.ask = A.best;
+    const bTop = Math.floor(B.best / binC) * binC, aTop = Math.floor(A.best / binC) * binC;
+
+    const bq = new Array(LEVELS), aq = new Array(LEVELS);
+    let max = 0;
+    for (let i = 0; i < LEVELS; i++) {
+      const bl = bTop - i * binC;
+      bq[i] = bl >= 0 ? (B.agg.get(bl) || 0) : 0;
+      aq[i] = A.agg.get(aTop + i * binC) || 0;
+      if (bq[i] > max) max = bq[i];
+      if (aq[i] > max) max = aq[i];
+    }
+    for (let i = 0; i < LEVELS; i++) {
+      const bl = bTop - i * binC, al = aTop + i * binC;
+      const bPartial = bl < S.cov.bidLow, aPartial = al + binC - 1 > S.cov.askHigh;
+      paintHalf(rows[i].bid, bl >= 0 ? bl : -1, bq[i], bl < 0 ? 'empty' : (bPartial ? 'partial' : (bq[i] > 0 ? '' : 'empty')), max);
+      paintHalf(rows[i].ask, al, aq[i], aPartial ? 'partial' : (aq[i] > 0 ? '' : 'empty'), max);
+    }
+
+    setText(els.bestBid, fmtPx(B.best));
+    setText(els.bestAsk, fmtPx(A.best));
+    setText(els.spread, fmtPx(A.best - B.best));
+
+    // pulse when a side's best bin moves to a different bin; a change of amount inside the same bin does not pulse
+    if (S.synced && !S.stale) {
+      if (S.prevTop.bid !== null && S.prevTop.bid !== bTop) pulse('bid');
+      if (S.prevTop.ask !== null && S.prevTop.ask !== aTop) pulse('ask');
+      S.prevTop.bid = bTop; S.prevTop.ask = aTop;
+    }
+
+    // a correctly maintained book never stays crossed; if it does, rebuild it
+    if (isTick && S.synced) {
+      if (B.best >= A.best) { if (++S.crossed > CROSSED_MAX_TICKS) { S.crossed = 0; S.counts.resyncs++; scheduleReconnect(true); } }
+      else S.crossed = 0;
+    }
+
+    const lowTxt = S.cov.bidLow === 0 ? 'the lowest bid' : fmtPx(S.cov.bidLow);
+    const highTxt = S.cov.askHigh === Infinity ? 'the highest ask' : fmtPx(S.cov.askHigh);
+    setText(els.footCov, S.cov.bidLow === 0 && S.cov.askHigh === Infinity
+      ? 'The full order book is loaded.'
+      : 'Complete from ' + lowTxt + ' to ' + highTxt + ' (Binance sends at most 5,000 price levels per side). Dimmed rows reach past that range and count only orders that have changed since loading, so they read low.');
+    if (S.lastEventTime) {
+      const d = new Date(S.lastEventTime);
+      setText(els.footTime, 'Last update ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + ' · Binance Spot · book, price and chart update once per second');
+    }
+  }
+
+  /* =====================================================================================
+     CHART: 1 minute candles with volume (TradingView Lightweight Charts)
+     ===================================================================================== */
+  function chartMsg(text) { if (text) { setText(els.chartMsg, text); els.chartMsg.hidden = false; } else els.chartMsg.hidden = true; }
+  // the library draws times as UTC, so shift each bar to the phone's local time
+  const chartTime = t => Math.floor(t / 1000) - new Date(t).getTimezoneOffset() * 60;
+  const candlePoint = b => ({ time: chartTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
+  const volPoint = b => ({ time: chartTime(b.t), value: b.v, color: b.c >= b.o ? CANDLE.upVol : CANDLE.downVol });
+
+  function loadChartLib(attempt) {
+    const s = document.createElement('script');
+    s.src = LWC.url; s.integrity = LWC.integrity; s.crossOrigin = 'anonymous'; s.async = true;
+    s.onload = initChart;
+    s.onerror = () => {
+      s.remove();
+      if (attempt < 2) setTimeout(() => loadChartLib(attempt + 1), 3000);
+      else { C.failed = true; chartMsg('The chart could not be loaded. The order book is not affected.'); }
+    };
+    document.head.appendChild(s);
+  }
+
+  function initChart() {
+    const L = window.LightweightCharts;
+    if (!L || C.chart) return;
+    try {
+      const chart = L.createChart(els.chart, {
+        autoSize: true,
+        layout: { background: { type: 'solid', color: '#ffffff' }, textColor: 'rgba(0, 0, 0, .62)', fontFamily: MONO, fontSize: 10, attributionLogo: true },
+        grid: { vertLines: { color: 'rgba(0, 0, 0, .05)' }, horzLines: { color: 'rgba(0, 0, 0, .05)' } },
+        rightPriceScale: { borderColor: 'rgba(0, 0, 0, .14)', scaleMargins: { top: 0.1, bottom: 0.24 } },
+        timeScale: { borderColor: 'rgba(0, 0, 0, .14)', timeVisible: true, secondsVisible: false, rightOffset: 4, barSpacing: 6, minBarSpacing: 1 },
+        crosshair: { mode: L.CrosshairMode.Normal },
+        // sideways drag pans and a pinch zooms; an up or down drag is left to the page so it can scroll
+        handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
+        handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: true, axisDoubleClickReset: true }
+      });
+      C.candle = chart.addSeries(L.CandlestickSeries, { upColor: CANDLE.up, downColor: CANDLE.down, wickUpColor: CANDLE.up, wickDownColor: CANDLE.down, borderVisible: false,
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 }, lastValueVisible: true, priceLineVisible: true });
+      C.vol = chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+      chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+      chart.timeScale().subscribeVisibleLogicalRangeChange(() => { els.btnLatest.hidden = !(chart.timeScale().scrollPosition() < -3); });
+      els.btnLatest.addEventListener('click', () => chart.timeScale().scrollToRealTime());
+      C.chart = chart;
+      if (C.bars.length) { C.full = true; flushChart(); } else chartMsg('Loading chart');
+    } catch (err) {
+      C.failed = true; chartMsg('The chart could not be started. The order book is not affected.');
+    }
+  }
+
+  function flushChart() {
+    if (!C.chart || !C.bars.length) return;
+    if (C.full) {
+      C.candle.setData(C.bars.map(candlePoint));
+      C.vol.setData(C.bars.map(volPoint));
+      chartMsg('');
+    } else if (C.last) {
+      const b = C.bars[C.bars.length - 1];
+      C.candle.update(candlePoint(b));
+      C.vol.update(volPoint(b));
+    }
+    C.full = false; C.last = false; C.touched = -1;
+  }
+
+  function upsertBar(b) {
+    const n = C.bars.length;
+    if (!n || b.t >= C.bars[n - 1].t) {
+      if (C.touched !== -1 && C.touched !== b.t) C.full = true;        // more than one bar changed since the last draw
+      if (n && b.t === C.bars[n - 1].t) C.bars[n - 1] = b; else C.bars.push(b);
+      if (C.bars.length > CANDLE_KEEP) { C.bars.splice(0, C.bars.length - CANDLE_KEEP); C.full = true; }
+      C.last = true; C.touched = b.t;
+      return;
+    }
+    for (let i = n - 2; i >= 0 && i >= n - 12; i--) if (C.bars[i].t === b.t) { C.bars[i] = b; C.full = true; return; }
+  }
+
+  function onKline(d) {
+    const k = d.k;
+    if (!k || k.i !== '1m') return;
+    upsertBar({ t: k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v });
+    C.klineAt = d.E;
+    if (d.E >= S.pxAt) { S.px = toCents(k.c); S.pxAt = d.E; }
+  }
+
+  async function loadHistory() {
+    if (C.histBusy) return;
+    C.histBusy = true;
+    try {
+      const raw = await fetchJson('/api/v3/klines?symbol=' + SYMBOL + '&interval=1m&limit=' + KLINE_LIMIT);
+      if (!Array.isArray(raw) || !raw.length) throw new Error('unexpected response');
+      const hist = raw.map(r => ({ t: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }));
+      const lastT = hist[hist.length - 1].t;
+      const newer = C.bars.filter(b => b.t >= lastT);     // candles from the stream are at least as recent as the download
+      C.bars = hist;
+      newer.forEach(upsertBar);
+      C.full = true; C.histLoads++; C.histBusy = false;
+      flushChart();
+    } catch (err) {
+      C.histBusy = false;
+      if (++C.histTries < HISTORY_RETRIES) setTimeout(loadHistory, 5000);
+      else if (!C.bars.length && !C.failed) chartMsg('Chart history could not be loaded. New candles will appear as they form.');
+    }
+  }
+
+  // once per second: move the newest candle with the last price, then draw
+  function chartTick() {
+    const n = C.bars.length;
+    if (n && S.px && S.pxAt) {
+      const last = C.bars[n - 1], p = S.px / PRICE_SCALE, minute = Math.floor(S.pxAt / CANDLE_MS) * CANDLE_MS;
+      if (minute > last.t) upsertBar({ t: minute, o: p, h: p, l: p, c: p, v: 0 });     // a new minute began; its first candle event has not arrived yet
+      else if (minute === last.t && S.pxAt > C.klineAt && last.c !== p) upsertBar({ t: last.t, o: last.o, h: Math.max(last.h, p), l: Math.min(last.l, p), c: p, v: last.v });
+    }
+    flushChart();
+  }
+
+  /* ---------- adjustable chart height: drag the grip, double tap to reset ---------- */
+  function chartMax() { return Math.max(CHART_MIN, Math.min(CHART_MAX, Math.round(window.innerHeight * 0.6))); }
+  function setChartHeight(h, save) {
+    h = clamp(Math.round(h), CHART_MIN, chartMax());
+    C.height = h;
+    els.chartWrap.style.height = h + 'px';
+    els.grip.setAttribute('aria-valuenow', String(h));
+    if (save) saveInt(STORE_CHART, h);
+  }
+  function initGrip() {
+    setChartHeight(loadInt(STORE_CHART, CHART_MIN, CHART_MAX, CHART_DEFAULT), false);
+    let startY = 0, startH = 0, dragging = false, lastTap = 0;
+    const g = els.grip;
+    g.addEventListener('pointerdown', e => {
+      dragging = true; startY = e.clientY; startH = C.height; g.classList.add('drag');
+      try { g.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
+      e.preventDefault();
+    });
+    g.addEventListener('pointermove', e => { if (dragging) setChartHeight(startH + (e.clientY - startY), false); });
+    const end = e => {
+      if (!dragging) return;
+      dragging = false; g.classList.remove('drag');
+      const moved = Math.abs(e.clientY - startY) > 4;
+      if (!moved) { const now = Date.now(); if (now - lastTap < 350) { setChartHeight(CHART_DEFAULT, true); lastTap = 0; return; } lastTap = now; }
+      saveInt(STORE_CHART, C.height);
+    };
+    g.addEventListener('pointerup', end);
+    g.addEventListener('pointercancel', end);
+    g.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp') { setChartHeight(C.height - 16, true); e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { setChartHeight(C.height + 16, true); e.preventDefault(); }
+    });
+    window.addEventListener('resize', () => setChartHeight(C.height, false));
+  }
+
+  /* =====================================================================================
+     SETTINGS: bin size $1 to $30
+     ===================================================================================== */
+  function setBin(v) {
+    v = clamp(Math.round(v), BIN_MIN, BIN_MAX);
+    if (els.binSel.value !== String(v)) els.binSel.value = String(v);
+    els.binDown.disabled = v <= BIN_MIN;
+    els.binUp.disabled = v >= BIN_MAX;
+    if (v === S.bin) return;
+    S.bin = v; saveInt(STORE_BIN, v);
+    resetTop();                                         // regrouping the rows is not a move of the best bin
+    render();
+  }
+
+  function initSettings() {
+    const frag = document.createDocumentFragment();
+    for (let v = BIN_MIN; v <= BIN_MAX; v++) { const o = document.createElement('option'); o.value = String(v); o.textContent = '$' + v; frag.appendChild(o); }
+    els.binSel.appendChild(frag);
+    S.bin = loadInt(STORE_BIN, BIN_MIN, BIN_MAX, BIN_DEFAULT);
+    els.binSel.value = String(S.bin);
+    els.binDown.disabled = S.bin <= BIN_MIN;
+    els.binUp.disabled = S.bin >= BIN_MAX;
+    els.binSel.addEventListener('change', () => setBin(parseInt(els.binSel.value, 10)));
+    els.binDown.addEventListener('click', () => setBin(S.bin - 1));
+    els.binUp.addEventListener('click', () => setBin(S.bin + 1));
+  }
+
+  /* =====================================================================================
+     START
+     ===================================================================================== */
+  buildRows();
+  initSettings();
+  initGrip();
+  render();
+  loadChartLib(0);
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('pageshow', e => { if (e.persisted) wake(); });
+  window.addEventListener('online', wake);
+  window.addEventListener('offline', () => setStatus('offline'));
+  connect();
+
+  // read-only view of the internals, for checking the tool from the console
+  window.OrderBook = {
+    diag: () => ({ status: S.status, bin: S.bin, synced: S.synced, stale: S.stale, awaiting: S.awaiting, lastU: S.lastU, bids: S.bids.size, asks: S.asks.size,
+      bestBid: S.best.bid, bestAsk: S.best.ask, price: S.px, covBidLow: S.cov.bidLow, covAskHigh: S.cov.askHigh, wsBase: WS_BASES[S.wsIdx], restBase: REST_BASES[S.restIdx],
+      chart: { ready: !!C.chart, failed: C.failed, bars: C.bars.length, last: C.bars.length ? Object.assign({}, C.bars[C.bars.length - 1]) : null, height: C.height, histLoads: C.histLoads,
+        drawn: C.candle ? C.candle.data().length : 0, drawnLast: C.candle && C.candle.data().length ? C.candle.data()[C.candle.data().length - 1] : null,
+        scroll: C.chart ? C.chart.timeScale().scrollPosition() : 0 },
+      counts: JSON.parse(JSON.stringify(S.counts)) }),
+    book: () => ({ bids: Array.from(S.bids), asks: Array.from(S.asks) }),
+    refreshSnapshot: () => { if (S.synced && !S.awaiting) startSnapshot(false); },
+    scrollChart: bars => { if (C.chart) C.chart.timeScale().scrollToPosition(bars, false); }
+  };
+})();
+</script>
+</body>
+</html>
