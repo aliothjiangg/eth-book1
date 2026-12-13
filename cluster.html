@@ -142,7 +142,7 @@
   <div class="set-foot">
     <button class="btn" id="btnReset" type="button">Reset to defaults</button>
     <p class="note" id="setBacktest">Waiting for candles.</p>
-    <p class="note">Signals are calculated on closed 1 minute candles only, so nothing here repaints. The candle still forming is never scored. The numbers next to each switch count that signal in the loaded history.</p>
+    <p class="note">The timer on the price line counts down to the close of the forming candle. Signals are calculated on closed 1 minute candles only, so nothing here repaints. The candle still forming is never scored. The numbers next to each switch count that signal in the loaded history.</p>
     <p class="note">Engine: Volume Recalibration System v15, the same code as momentum_cluster_v1.html, with its default settings. Not included: stop-loss levels, position sizing, position warnings, pre-trigger and potential labels, manual override and regime boxes.</p>
   </div>
 </section>
@@ -655,7 +655,7 @@ const ClusterFeed = (() => {
   };
   // candle store: bars are { t: open time ms, o, h, l, c, v, fin: true once the candle is closed and its values are final }
   const C = { chart: null, candle: null, vol: null, markers: null, bars: [], loaded: false, full: false, last: false, touched: -1, klineAt: 0,
-    histBusy: false, histLoads: 0, lastRepairAt: 0, unfinSince: 0, pending: new Map(), failed: false, hoverT: null, loadGen: 0 };
+    histBusy: false, histLoads: 0, lastRepairAt: 0, unfinSince: 0, pending: new Map(), failed: false, hoverT: null, loadGen: 0, timer: '' };
   // cluster: the engine wrapper and how far the candle store has been fed into it
   const K = { feed: ClusterFeed.create(), next: 0, anchor: 0, rebuilds: 0, all: [], shownMarkers: [] };
   const prefs = {};
@@ -860,9 +860,16 @@ const ClusterFeed = (() => {
     if (!d || !d.e) return;
     S.lastMsgAt = Date.now();
     if (S.stale) { S.stale = false; document.body.classList.remove('stale'); }
+    noteClock(d.E);
     if (d.e === '24hrMiniTicker') { if (d.E >= S.pxAt) { S.px = Math.round(parseFloat(d.c) * 100); S.pxAt = d.E; } }
     else if (d.e === 'kline') onKline(d);
   }
+  /* Exchange clock, estimated from the stream's own timestamps: a message can only arrive late, never early, so the
+     largest recent (exchange time - phone time) is the best estimate of the difference between the two clocks. */
+  const clockOffsets = [];
+  function noteClock(E) { if (typeof E !== 'number') return; clockOffsets.push(E - Date.now()); if (clockOffsets.length > 20) clockOffsets.shift(); }
+  const exchangeNow = () => (clockOffsets.length ? Date.now() + Math.max.apply(null, clockOffsets) : null);
+
   function closeSocket() {
     const ws = S.ws; S.ws = null;
     if (!ws) return;
@@ -899,7 +906,9 @@ const ClusterFeed = (() => {
   function scheduleReconnect(immediate) {
     S.gen++;
     closeSocket();
+    clockOffsets.length = 0;
     if (C.loaded) { S.stale = true; document.body.classList.add('stale'); }
+    renderTimer();
     const wait = immediate ? 0 : RECONNECT_MS[Math.min(S.attempt, RECONNECT_MS.length - 1)];
     S.attempt++;
     setStatus(navigator.onLine === false ? 'offline' : 'reconnecting');
@@ -976,7 +985,7 @@ const ClusterFeed = (() => {
         layout: { background: { type: 'solid', color: '#ffffff' }, textColor: 'rgba(0, 0, 0, .62)', fontFamily: MONO, fontSize: 10, attributionLogo: true },
         grid: { vertLines: { color: 'rgba(0, 0, 0, .05)' }, horzLines: { color: 'rgba(0, 0, 0, .05)' } },
         rightPriceScale: { borderColor: 'rgba(0, 0, 0, .14)', scaleMargins: { top: 0.14, bottom: 0.24 } },
-        timeScale: { borderColor: 'rgba(0, 0, 0, .14)', timeVisible: true, secondsVisible: false, rightOffset: 4, barSpacing: 8, minBarSpacing: 1 },
+        timeScale: { borderColor: 'rgba(0, 0, 0, .14)', timeVisible: true, secondsVisible: false, rightOffset: 10, barSpacing: 8, minBarSpacing: 1 },   // room on the right so the timer does not cover the newest candles
         crosshair: { mode: L.CrosshairMode.Normal },
         handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
         handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: true, axisDoubleClickReset: true }
@@ -994,6 +1003,7 @@ const ClusterFeed = (() => {
         if (t !== C.hoverT) { C.hoverT = t; renderDetail(); }
       });
       C.chart = chart;
+      C.timer = null; renderTimer();
       if (C.bars.length) { C.full = true; flushChart(); refreshMarkers(); }
     } catch (err) {
       C.failed = true; chartMsg('The chart could not be started. Reload the page.');
@@ -1013,6 +1023,21 @@ const ClusterFeed = (() => {
     }
     C.full = false; C.last = false; C.touched = -1;
   }
+
+  /* ---------- countdown to the close of the forming candle, shown on the price line (mm:ss, exchange time) ---------- */
+  function timerText() {
+    const now = exchangeNow();
+    if (now == null || !C.loaded || S.stale || !S.ws || S.ws.readyState !== 1) return '';
+    const left = CANDLE_MS - (now % CANDLE_MS);                    // 1 minute candles close on the exchange's minute
+    return '00:' + pad2(Math.min(59, Math.floor(left / 1000)));
+  }
+  function renderTimer() {
+    const text = timerText();
+    if (text === C.timer) return;
+    C.timer = text;
+    if (C.candle) C.candle.applyOptions({ title: text });
+  }
+  setInterval(renderTimer, 250);
 
   /* =====================================================================================
      MARKERS: the engine's signals and labels, filtered by the Settings switches
@@ -1141,7 +1166,7 @@ const ClusterFeed = (() => {
       lastBar: C.bars.length ? Object.assign({}, C.bars[C.bars.length - 1]) : null,
       chart: { ready: !!C.chart, failed: C.failed, drawn: C.candle ? C.candle.data().length : 0, drawnLast: C.candle && C.candle.data().length ? C.candle.data()[C.candle.data().length - 1] : null,
         markers: C.markers ? C.markers.markers().length : 0, scroll: C.chart ? C.chart.timeScale().scrollPosition() : 0 },
-      prefs: Object.assign({}, prefs) }),
+      timer: C.timer, timerOnChart: C.candle ? C.candle.options().title : null, prefs: Object.assign({}, prefs) }),
     events: () => K.feed.events.map(e => ({ t: e.t, kind: e.kind, dir: e.dir, name: e.name, score: e.score, warnings: e.warnings })),
     labels: () => K.feed.labels().map(l => l.type + '@' + l.i),
     shown: () => K.shownMarkers.map(m => ({ t: m.t, type: m.type, text: m.text, position: m.position, shape: m.shape })),
