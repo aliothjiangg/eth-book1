@@ -1,0 +1,1630 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Cluster+Mom">
+<meta name="format-detection" content="telephone=no">
+<title>ETHUSDT Cluster + Momentum</title>
+<style>
+  :root {
+    /* light theme: white ground, black ink (same tokens as Momentum and the phone order book) */
+    --bg: #fff;
+    --fg: #000;
+    --fg2: rgba(0, 0, 0, .80);
+    --fg3: rgba(0, 0, 0, .62);
+    --fg4: rgba(0, 0, 0, .44);
+    --ln: rgba(0, 0, 0, .14);
+    --ln2: rgba(0, 0, 0, .28);
+    --ln3: rgba(0, 0, 0, .46);
+    --f1: rgba(0, 0, 0, .04);
+    --f2: rgba(0, 0, 0, .08);
+    --f3: rgba(0, 0, 0, .14);
+    --mono: "JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
+    --pad: 10px;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+  body {
+    margin: 0 auto; max-width: 900px; height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font: 13px/1.35 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- header ---------- */
+  .top { flex: none; padding-top: env(safe-area-inset-top); }
+  .title { display: flex; align-items: baseline; gap: 10px; padding: 7px var(--pad) 5px; }
+  .title h1 { margin: 0; font: 600 14px var(--sans); letter-spacing: .01em; white-space: nowrap; }
+  .title h1 span { font-weight: 400; color: var(--fg3); margin-left: 4px; }
+  .last { font: 600 20px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+  .status { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg2); white-space: nowrap; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--fg); background: transparent; flex: none; }
+  .status[data-state="live"] .dot { background: var(--fg); }
+  .status[data-state="offline"] .dot { border-style: dashed; }
+  body.stale .last { opacity: .4; }
+
+  /* ---------- tabs ---------- */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid var(--ln); border-bottom: 1px solid var(--ln2); }
+  .tabs button { height: 40px; border: 0; background: var(--bg); font-size: 13px; color: var(--fg3); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button + button { border-left: 1px solid var(--ln); }
+  .tabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+
+  .msg { display: none; padding: 6px var(--pad); border-bottom: 1px solid var(--ln); background: var(--f1); font-size: 12px; color: var(--fg2); }
+  .msg.on { display: block; }
+
+  /* ---------- chart pane ---------- */
+  .pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .pane[hidden] { display: none; }
+  .chartwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  #chart { position: absolute; inset: 0; }
+  .chart-tag { position: absolute; z-index: 3; left: var(--pad); top: 5px; font: 11px var(--mono); color: var(--fg3); pointer-events: none; }
+  .chart-msg { position: absolute; z-index: 3; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 24px; text-align: center; font-size: 12px; color: var(--fg3); background: rgba(255, 255, 255, .88); }
+  .chart-msg[hidden] { display: none; }
+  .latest { position: absolute; z-index: 4; right: 66px; bottom: 34px; height: 30px; padding: 0 12px; border: 1px solid var(--ln2); border-radius: 15px; background: var(--bg); font-size: 12px; cursor: pointer; }
+  .latest[hidden] { display: none; }
+  .detail { flex: none; min-height: 44px; padding: 6px var(--pad) calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ln2); font: 11.5px/1.45 var(--mono); font-variant-numeric: tabular-nums; color: var(--fg2); }
+  .detail .k { color: var(--fg3); font-family: var(--sans); }
+  .detail b { font-weight: 600; color: var(--fg); }
+
+  /* ---------- settings pane ---------- */
+  #paneSettings { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .set-h { margin: 0; padding: 12px var(--pad) 4px; font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--fg3); }
+  .set-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; min-height: 52px; padding: 6px var(--pad); border-top: 1px solid var(--ln); cursor: pointer; }
+  .set-row .nm { font-size: 14px; }
+  .set-row .ds { display: block; font-size: 11.5px; color: var(--fg3); }
+  .set-row .ct { font: 11.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--fg3); white-space: nowrap; }
+  .sw { position: relative; width: 46px; height: 28px; flex: none; }
+  .sw input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .sw i { position: absolute; inset: 0; border-radius: 14px; border: 1.5px solid var(--ln3); background: var(--bg); pointer-events: none; }
+  .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: var(--fg4); transition: transform .12s; }
+  .sw input:checked + i { background: var(--fg); border-color: var(--fg); }
+  .sw input:checked + i::after { background: var(--bg); transform: translateX(18px); }
+  .sw input:focus-visible + i { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .gl { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; font-size: 13px; line-height: 1; }
+  .gl.word { font: 600 10px var(--mono); }
+  .set-foot { padding: 12px var(--pad) 0; border-top: 1px solid var(--ln); }
+  .btn { height: 40px; padding: 0 14px; border: 1px solid var(--ln2); border-radius: 6px; background: var(--bg); font-size: 13px; cursor: pointer; }
+  .btn:active { background: var(--f3); }
+  .note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--fg3); }
+  .note b { color: var(--fg2); font-weight: 600; }
+
+  /* ---------- momentum pane: signal history ---------- */
+  .mo-head { flex: none; padding: 8px var(--pad); border-bottom: 1px solid var(--ln2); font-size: 12px; line-height: 1.5; color: var(--fg2); }
+  .mo-head .st { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--fg); }
+  .mo-head .st .dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--fg); flex: none; }
+  .mo-head .st[data-state="live"] .dot { background: var(--fg); }
+  .mo-head .rule { color: var(--fg3); }
+  .mo-head .lastk { font: 11.5px/1.5 var(--mono); font-variant-numeric: tabular-nums; }
+  .mo-warn { margin-top: 4px; padding: 5px 8px; background: var(--f2); font-size: 11.5px; }
+  .mo-warn[hidden] { display: none; }
+  .mo-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: env(safe-area-inset-bottom); }
+  .mo-row { padding: 7px var(--pad); border-bottom: 1px solid var(--ln); font: 11.5px/1.55 var(--mono); font-variant-numeric: tabular-nums; color: var(--fg2); }
+  .mo-row.strong { background: rgba(0, 0, 0, .15); }                  /* strong: grey accent, as in the desktop signal history */
+  .mo-row .r1, .mo-row .r2 { display: flex; align-items: baseline; gap: 10px; }
+  .mo-row .r1 { color: var(--fg); }
+  .mo-row .sg { font: 600 13.5px var(--sans); white-space: nowrap; }
+  .mo-row .ar.long { color: #16a34a; }
+  .mo-row .ar.short { color: #dc2626; }
+  .mo-row .tm { margin-left: auto; white-space: nowrap; color: var(--fg3); }
+  .mo-row .z { margin-left: auto; white-space: nowrap; color: var(--fg); font-weight: 600; }
+  .mo-row .k { color: var(--fg3); font-family: var(--sans); }
+  .mo-empty { padding: 18px var(--pad); color: var(--fg3); font-size: 12.5px; line-height: 1.5; }
+  .mo-empty[hidden] { display: none; }
+
+  @media (max-width: 400px) { .title h1 span { font-size: 12px; } }
+  @media (max-width: 350px) {
+    :root { --pad: 7px; }
+    .last { font-size: 18px; }
+    .title h1 span { display: none; }
+    .tabs button { font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="title">
+    <h1>ETHUSDT<span>Cluster + Momentum</span></h1>
+    <span class="last" id="lastPx" aria-label="Last price">&ndash;</span>
+    <span class="status" id="status" data-state="connecting" role="status" aria-live="polite"><i class="dot"></i><span id="statusText">Connecting</span></span>
+  </div>
+  <div class="tabs" role="tablist" aria-label="View">
+    <button type="button" role="tab" id="tabChart" aria-controls="paneChart" aria-selected="true">Chart</button>
+    <button type="button" role="tab" id="tabMomentum" aria-controls="paneMomentum" aria-selected="false">Momentum</button>
+    <button type="button" role="tab" id="tabSettings" aria-controls="paneSettings" aria-selected="false">Settings</button>
+  </div>
+  <div class="msg" id="msg" role="alert"></div>
+</header>
+
+<section class="pane" id="paneChart" role="tabpanel" aria-labelledby="tabChart">
+  <div class="chartwrap" id="chartWrap">
+    <div id="chart" aria-label="ETHUSDT 1 minute candlestick chart with Cluster signals"></div>
+    <span class="chart-tag">1m &middot; Binance Spot</span>
+    <div class="chart-msg" id="chartMsg">Loading candles</div>
+    <button class="latest" id="btnLatest" type="button" hidden>Latest &rsaquo;</button>
+  </div>
+  <div class="detail" id="detail" aria-live="off">Waiting for candles.</div>
+</section>
+
+<section class="pane" id="paneMomentum" role="tabpanel" aria-labelledby="tabMomentum" hidden>
+  <div class="mo-head">
+    <div class="st" id="moState" data-state="connecting" role="status" aria-live="polite"><i class="dot"></i><span id="moStateText">Connecting</span></div>
+    <div class="rule" id="moRule"></div>
+    <div class="lastk" id="moLast">No tick yet.</div>
+    <div class="mo-warn" id="moWarn" hidden></div>
+  </div>
+  <div class="mo-list" id="moList">
+    <div class="mo-empty" id="moEmpty">No Momentum signals yet. They are listed here, newest first, and are not drawn on the chart.</div>
+  </div>
+</section>
+
+<section class="pane" id="paneSettings" role="tabpanel" aria-labelledby="tabSettings" hidden>
+  <h2 class="set-h">Signals on the chart</h2>
+  <div id="setSignals"></div>
+  <h2 class="set-h">Labels on the chart</h2>
+  <div id="setLabels"></div>
+  <div class="set-foot">
+    <button class="btn" id="btnReset" type="button">Reset to defaults</button>
+    <p class="note" id="setBacktest">Waiting for candles.</p>
+    <p class="note">The timer on the price line counts down to the close of the forming candle. Signals are calculated on closed 1 minute candles only, so nothing here repaints. The candle still forming is never scored. The numbers next to each switch count that signal in the loaded history.</p>
+    <p class="note">Engine: Volume Recalibration System v15, the same code as momentum_cluster_v1.html, with its default settings. Not included: stop-loss levels, position sizing, position warnings, pre-trigger and potential labels, manual override and regime boxes.</p>
+    <p class="note"><b>Momentum</b> signals are listed in the Momentum tab and are never drawn on the chart. Its engine and feed are the same code and default settings as momentum_cluster_v1.html: the Spot order book (1,000 levels) and last price once per second, window 60, warm-up 60. The history is kept while this page stays open; reloading the page starts a new warm-up and an empty list.</p>
+  </div>
+</section>
+
+<!-- ============================================================================================
+     VOLUME RECALIBRATION ENGINE, copied unchanged from momentum_cluster_v1.html.
+     ============================================================================================ -->
+<script id="volrecal-engine">
+const VolRecal = (() => {
+  'use strict';
+
+  /* Port of the Pine script "Volume Recalibration System v15", candle-close logic only. One call to push() is one CLOSED
+     candle; the candle still forming is never pushed, so nothing here repaints. The rules, their order and their constants
+     follow the Pine source line for line, including its known quirks; nothing was "fixed" in the port.
+     Not ported (they need a manually entered position, or the forming candle): stop-loss tiers, position sizing,
+     position warnings, potential / pre-trigger labels, manual override, review-mode labels and regime boxes. The script
+     therefore behaves as it does in TradingView with "In Position?" off. */
+  const DEFAULTS = Object.freeze({
+    thresholdSV: 0.45,            // SV: volume >= 45% of the significant reference
+    thresholdSS: 0.90,            // SS: volume >= 90% of the significant reference
+    longRatio: 1.25,              // green SS + green SS long needs the second candle at >= this multiple of the first (never below 1.25)
+    clusterConfirmBars: 39,       // net close change is measured over this many candles
+    clusterSpreadLookback: 15,    // candles averaged for the cluster threshold
+    clusterSpreadMult: 0.5,       // threshold = this x average high-low spread
+    clusterRetracePct: 0.3,       // % retrace from the cluster's best close that ends it
+    new3SigCount: 3, new3VolMult: 2.0,
+    dpMaxSpread: 15.0,            // USDT; raw price units, as in the script
+    oppositeSignalBars: 5,
+    volMultiplier: 5.0,
+    peWindow: 15, peAdjThreshold: 3.0,
+    initBars: 60, timeoutBars: 30
+  });
+  const SHORT_UPPER = 0.75;       // red SS + red SV short: SV volume must be below 75% of the SS
+  const HIGH_DV = 0.70;           // ... and above 70% it costs 10 points
+
+  function create(userCfg) {
+    const cfg = Object.assign({}, DEFAULTS, userCfg || {});
+    // one entry per closed candle (Pine's storage arrays)
+    const vol = [], col = [], cls = [], hi = [], lo = [], op = [], cl = [], stable = [], time = [];
+    let initialized = false;
+    let sigRefIdx = -1, sigRefVol = null;
+    let stableRefIdx1 = -1, stableRefIdx2 = -1, stableRefAvgVol = null;
+    let lastStableMaxVol = null;
+    let savedStableColor = 0, savedStableRefAvgVol = null, prevBarRecalibrated = false;
+    let lastLongSignalBar = -1, lastShortSignalBar = -1;
+    let pendingWeirdLongBar = -1, pendingWeirdShortBar = -1, pendingWeirdShortHighDV = false;
+    let lastRecalibBar = -1, searchFloor = 0;
+    let maxClose = null, minClose = null, confirmedLabel = 'Chop', confirmedDir = 0;
+    let netChangeLast = 0, thresholdLast = 0, retraceLast = 0, semiMaxLast = null;
+    let preExisting = 0;
+    let waiting = false, nrType = 0, nrBar = -1, nrScore = 100, nrWarnings = '';
+    let rideDirection = 0, rideStartBar = -1;
+    let timeouts = 0, stableEvents = 0;
+
+    const classify = (v, ref) => (ref == null ? 'V' : v >= cfg.thresholdSS * ref ? 'SS' : v >= cfg.thresholdSV * ref ? 'SV' : 'V');
+
+    /* Closest earlier pair to use as the stable reference: two consecutive SV/V candles of the colour opposite the
+       significant candle, or a previous stable event without an SS in it. Searched right to left from searchFromIdx. */
+    function findStableReference(searchFromIdx, sigColor) {
+      const target = -sigColor, minIdx = Math.max(1, searchFloor);
+      if (searchFromIdx >= 2 && searchFromIdx > minIdx) {
+        for (let i = searchFromIdx - 1; i >= minIdx; i--) {
+          const c1 = col[i - 1], c2 = col[i], k1 = cls[i - 1], k2 = cls[i];
+          const isPair = c1 === target && c2 === target && (k1 === 'SV' || k1 === 'V') && (k2 === 'SV' || k2 === 'V');
+          let isStableEvent = stable[i] === 1;
+          if (isStableEvent && (k1 === 'SS' || k2 === 'SS')) isStableEvent = false;
+          if (isPair || isStableEvent) return [i - 1, i, (vol[i - 1] + vol[i]) / 2];
+        }
+      }
+      return null;
+    }
+    function adoptStableRef(found) {
+      if (!found) return false;
+      stableRefIdx1 = found[0]; stableRefIdx2 = found[1]; stableRefAvgVol = found[2];
+      return true;
+    }
+
+    /* Weird-body benchmark: the 3rd smallest body among the 10 most recent non-SS candles at or before beforeIdx. */
+    function nonSSBodyFloor(beforeIdx) {
+      const bodies = [];
+      for (let i = beforeIdx; i >= 0 && bodies.length < 10; i--) if (cls[i] !== 'SS') bodies.push(Math.abs(cl[i] - op[i]));
+      if (bodies.length < 3) return null;
+      bodies.sort((a, b) => a - b);
+      return bodies[2];
+    }
+
+    function push(b) {
+      const idx = vol.length, volume = b.v, color = b.c >= b.o ? 1 : -1;
+      vol.push(volume); col.push(color); cls.push(''); hi.push(b.h); lo.push(b.l); op.push(b.o); cl.push(b.c); stable.push(0); time.push(b.t);
+      const events = [];
+
+      /* ---------- initialisation: the highest-volume candle of the first initBars candles is the first SS ---------- */
+      if (!initialized && idx >= cfg.initBars - 1) {
+        let maxVol = 0, maxIdx = -1;
+        for (let i = 0; i <= cfg.initBars - 1; i++) if (vol[i] > maxVol) { maxVol = vol[i]; maxIdx = i; }
+        if (maxIdx < 0) maxIdx = 0;                              // no volume at all in the window (the script would stop here)
+        cls[maxIdx] = 'SS';
+        sigRefIdx = maxIdx; sigRefVol = maxVol;
+        adoptStableRef(findStableReference(sigRefIdx, col[sigRefIdx]));
+        lastRecalibBar = idx;
+        initialized = true;
+      }
+
+      /* ---------- timeout: no recalibration for timeoutBars candles makes this candle the new SS reference ---------- */
+      let timeoutTriggered = false;
+      if (initialized && idx > sigRefIdx && idx - lastRecalibBar >= cfg.timeoutBars) {
+        cls[idx] = 'SS';
+        sigRefIdx = idx; sigRefVol = volume; lastRecalibBar = idx;
+        stableRefIdx1 = -1; stableRefIdx2 = -1; stableRefAvgVol = null;
+        lastStableMaxVol = null;
+        savedStableColor = 0; savedStableRefAvgVol = null; prevBarRecalibrated = false;
+        searchFloor = idx;
+        timeoutTriggered = true; timeouts++;
+      }
+
+      /* ---------- classification and recalibration ---------- */
+      if (initialized && idx > sigRefIdx && !timeoutTriggered) {
+        const sigColor = col[sigRefIdx], stableColor = -sigColor;
+
+        // forced SS: the reference is a stable candle and this candle out-trades the larger candle of that stable pair
+        const forcedSS = stable[sigRefIdx] === 1 && lastStableMaxVol != null && volume > lastStableMaxVol;
+
+        // stable event: this candle and the one before it are both the stable colour with average volume <= stable ref
+        let isStable = false;
+        const firstClass = idx >= 1 ? cls[idx - 1] : '';
+        const firstIsSignificant = firstClass === 'SS' || firstClass === 'SV';
+        if (!forcedSS && idx >= 1 && stableRefAvgVol != null && !firstIsSignificant) {
+          const color1 = col[idx - 1], avgVol = (vol[idx - 1] + volume) / 2;
+          if (color1 === stableColor && color === stableColor && avgVol <= stableRefAvgVol) isStable = true;
+          // the candle before recalibrated: also try the colour and reference that were in force before it did
+          if (!isStable && prevBarRecalibrated && savedStableColor !== 0 && savedStableRefAvgVol != null &&
+            color1 === savedStableColor && color === savedStableColor && avgVol <= savedStableRefAvgVol) isStable = true;
+        }
+        prevBarRecalibrated = false;
+        savedStableColor = stableColor;
+        savedStableRefAvgVol = stableRefAvgVol;
+
+        if (forcedSS) {
+          cls[idx] = 'SS';
+          sigRefIdx = idx; sigRefVol = volume; lastRecalibBar = idx; prevBarRecalibrated = true;
+          adoptStableRef(findStableReference(sigRefIdx, color));
+        } else if (isStable) {
+          const volClass = classify(volume, sigRefVol);
+          cls[idx] = volClass;
+          stable[idx - 1] = 1; stable[idx] = 1;
+          stableEvents++;
+          const vol1 = vol[idx - 1];
+          lastStableMaxVol = Math.max(vol1, volume);
+          sigRefIdx = idx; lastRecalibBar = idx; prevBarRecalibrated = true;
+          const stableContainsSS = volClass === 'SS' || cls[idx - 1] === 'SS';
+          if (volClass === 'SS' || volClass === 'SV') {
+            sigRefVol = volume;
+            // an SS second candle keeps the pair out of the search; an SV second candle searches from the pair itself
+            const found = findStableReference(volClass === 'SS' ? idx - 1 : sigRefIdx, color);
+            if (!adoptStableRef(found) && volClass === 'SS') { stableRefIdx1 = -1; stableRefIdx2 = -1; stableRefAvgVol = null; }
+          } else if (stableContainsSS) {
+            adoptStableRef(findStableReference(sigRefIdx, sigColor));
+          } else {
+            stableRefIdx1 = idx - 1; stableRefIdx2 = idx; stableRefAvgVol = (vol1 + volume) / 2;   // a pure stable pair is the new reference
+          }
+        } else {
+          const volClass = classify(volume, sigRefVol);
+          cls[idx] = volClass;
+          if (volClass === 'SS' || volClass === 'SV') {
+            sigRefIdx = idx; sigRefVol = volume; lastRecalibBar = idx; prevBarRecalibrated = true;
+            adoptStableRef(findStableReference(sigRefIdx, color));
+          }
+        }
+      }
+
+      // semi-stable reference: the larger candle of the pair the stable reference came from
+      const semiMax = stableRefIdx1 >= 0 && stableRefIdx2 >= 0 ? Math.max(vol[stableRefIdx1], vol[stableRefIdx2]) : null;
+      semiMaxLast = semiMax;
+
+      /* ---------- cluster / chop: net close change over the window against a spread-based threshold ---------- */
+      const L = cfg.clusterSpreadLookback;
+      let avgSpread = null;
+      if (idx >= L - 1) { let s = 0; for (let i = idx - L + 1; i <= idx; i++) s += hi[i] - lo[i]; avgSpread = s / L; }
+      const threshold = avgSpread != null ? avgSpread * cfg.clusterSpreadMult : 0;
+      const windowFull = idx >= cfg.clusterConfirmBars;
+      const netChange = windowFull ? b.c - cl[idx - cfg.clusterConfirmBars] : 0;
+      const distGrowing = windowFull && netChange > threshold, distShrinking = windowFull && netChange < -threshold;
+      let retracePct = 0;                                         // measured against the extreme as it stood before this candle
+      if (confirmedDir === 1 && maxClose != null && b.c > 0) retracePct = (maxClose - b.c) / b.c * 100;
+      else if (confirmedDir === -1 && minClose != null && b.c > 0) retracePct = (b.c - minClose) / b.c * 100;
+      const retracementKill = retracePct > cfg.clusterRetracePct;
+      if (confirmedLabel === 'Chop') {
+        if (distGrowing) { confirmedLabel = 'Green Cluster'; confirmedDir = 1; maxClose = b.c; minClose = null; }
+        else if (distShrinking) { confirmedLabel = 'Red Cluster'; confirmedDir = -1; minClose = b.c; maxClose = null; }
+      } else {
+        const varianceTooLow = windowFull && Math.abs(netChange) < threshold;
+        if (retracementKill || varianceTooLow) { confirmedLabel = 'Chop'; confirmedDir = 0; maxClose = null; minClose = null; }
+        else if (confirmedLabel === 'Green Cluster' && distShrinking) { confirmedLabel = 'Red Cluster'; confirmedDir = -1; minClose = b.c; maxClose = null; }
+        else if (confirmedLabel === 'Red Cluster' && distGrowing) { confirmedLabel = 'Green Cluster'; confirmedDir = 1; maxClose = b.c; minClose = null; }
+        if (confirmedLabel === 'Green Cluster' && maxClose != null) maxClose = Math.max(maxClose, b.c);
+        if (confirmedLabel === 'Red Cluster' && minClose != null) minClose = Math.min(minClose, b.c);
+      }
+      netChangeLast = netChange; thresholdLast = threshold; retraceLast = retracePct;
+
+      /* ---------- entry signals ---------- */
+      const currentClass = cls[idx], prevClass = idx >= 1 ? cls[idx - 1] : '';
+      const prevColor = idx >= 1 ? col[idx - 1] : 0, prevVol = idx >= 1 ? vol[idx - 1] : 0, currVol = volume;
+      let longSignal = false, shortSignal = false, ssvShortHighDV = false;
+
+      // weird body: not bigger than the 3rd smallest of the 10 non-SS bodies before the pair
+      let condBodyPrev = false, condBodyCurr = false;
+      if (idx >= 1) {
+        const floor = nonSSBodyFloor(idx - 2);
+        condBodyPrev = floor != null && Math.abs(cl[idx - 1] - op[idx - 1]) <= floor;
+        condBodyCurr = floor != null && Math.abs(b.c - b.o) <= floor;
+      }
+
+      // long: green SS + green SS, second at >= max(1.25, longRatio) x the first
+      if (idx >= 1 && prevClass === 'SS' && currentClass === 'SS' && prevColor === 1 && color === 1 && prevVol > 0) {
+        if (currVol / prevVol >= Math.max(1.25, cfg.longRatio) && !condBodyPrev) {
+          if (condBodyCurr) pendingWeirdLongBar = idx;            // second candle weird: wait one candle
+          else longSignal = true;
+        }
+      }
+      // short: red SS + red SV, the SV at 45% (SV threshold) up to 75% of the SS
+      if (idx >= 1 && prevClass === 'SS' && currentClass === 'SV' && prevColor === -1 && color === -1 && prevVol > 0) {
+        const ratio = currVol / prevVol, highDV = ratio > HIGH_DV;
+        if (ratio >= cfg.thresholdSV && ratio < SHORT_UPPER && !condBodyCurr) {
+          if (condBodyPrev) { pendingWeirdShortBar = idx; pendingWeirdShortHighDV = highDV; }   // first candle weird: wait one candle
+          else { shortSignal = true; ssvShortHighDV = highDV; }
+        }
+      }
+      // deferred weird-body entries resolve on the next candle
+      let deferredLongVoided = false, deferredShortVoided = false;
+      if (pendingWeirdLongBar >= 0) {
+        if (idx === pendingWeirdLongBar + 1) {
+          if (color === 1 && (currentClass === 'V' || currentClass === 'SV' || currentClass === 'SS')) longSignal = true;
+          else deferredLongVoided = true;
+          pendingWeirdLongBar = -1;
+        } else if (idx > pendingWeirdLongBar + 1) { deferredLongVoided = true; pendingWeirdLongBar = -1; }
+      }
+      if (pendingWeirdShortBar >= 0) {
+        if (idx === pendingWeirdShortBar + 1) {
+          if (color === 1 && currentClass === 'V') { shortSignal = true; ssvShortHighDV = pendingWeirdShortHighDV; }
+          else deferredShortVoided = true;
+          pendingWeirdShortBar = -1; pendingWeirdShortHighDV = false;
+        } else if (idx > pendingWeirdShortBar + 1) { deferredShortVoided = true; pendingWeirdShortBar = -1; pendingWeirdShortHighDV = false; }
+      }
+
+      /* ---------- danger conditions ---------- */
+      let condNew3Long = false, condNew3Short = false;
+      if (idx >= 6) {
+        let sigCount = 0, sumVol5 = 0;
+        for (let i = 2; i <= 6; i++) {
+          const k = idx - i;
+          if (cls[k] === 'SS' || cls[k] === 'SV' || stable[k] === 1) sigCount++;
+          sumVol5 += vol[k];
+        }
+        const three = sigCount >= cfg.new3SigCount, avgVol5 = sumVol5 / 5;
+        condNew3Long = three && currVol < cfg.new3VolMult * avgVol5;
+        condNew3Short = three && prevVol < cfg.new3VolMult * avgVol5;
+      }
+      // pre-existing volume (display only): spike-filtered average of the candles before a recalibration
+      if (lastRecalibBar === idx && idx >= 2) {
+        const pe = [];
+        for (let i = Math.min(cfg.peWindow, idx); i >= 1; i--) pe.push(vol[idx - i]);
+        let changed = true, pass = 0;
+        while (changed && pe.length > 1 && pass < cfg.peWindow) {
+          changed = false; pass++;
+          let k = 0;
+          while (k < pe.length - 1) {
+            if (pe[k] > 0 && pe[k + 1] / pe[k] > cfg.peAdjThreshold) { pe.splice(k + 1, 1); changed = true; } else k++;
+          }
+        }
+        if (pe.length) preExisting = pe.reduce((a, v) => a + v, 0) / pe.length;
+        if (stableRefAvgVol != null && preExisting > 0 && preExisting < stableRefAvgVol) preExisting = stableRefAvgVol;
+      }
+      const condDP = idx >= 1 && (hi[idx - 1] - lo[idx - 1] > cfg.dpMaxSpread || b.h - b.l > cfg.dpMaxSpread);
+      const condOppShort = lastShortSignalBar >= 0 && idx - lastShortSignalBar <= cfg.oppositeSignalBars;
+      const condOppLong = lastLongSignalBar >= 0 && idx - lastLongSignalBar <= cfg.oppositeSignalBars;
+      let condVOL = false;
+      if (idx >= 2) {
+        if (vol[idx - 2] > 0) condVOL = prevVol > vol[idx - 2] * cfg.volMultiplier;
+        if (prevVol > 0) condVOL = condVOL || currVol > prevVol * cfg.volMultiplier;
+      }
+
+      /* ---------- scoring: 100 minus 20 per condition ---------- */
+      let longScore = 100, shortScore = 100, longWarnings = '', shortWarnings = '';
+      const largerIsFirst = prevVol >= currVol;
+      const largerWeird = (largerIsFirst && condBodyPrev) || (!largerIsFirst && condBodyCurr);
+      const smallerWeird = (largerIsFirst && condBodyCurr) || (!largerIsFirst && condBodyPrev);
+      const largerVol = Math.max(prevVol, currVol), smallerVol = Math.min(prevVol, currVol);
+      if (longSignal && idx >= 3) {
+        if (condNew3Long) { longScore -= 20; longWarnings += 'New3 '; }
+        if (condDP) { longScore -= 20; longWarnings += 'DP '; }
+        if (largerWeird) { longScore -= 20; longWarnings += 'Body '; }
+        else if (smallerWeird && !(smallerVol > 0 && largerVol >= 1.4 * smallerVol)) { longScore -= 20; longWarnings += 'Body '; }
+        if (condOppShort) { longScore -= 20; longWarnings += 'S' + (idx - lastShortSignalBar) + 'm '; }
+        if (condVOL) { longScore -= 20; longWarnings += 'VOL '; }
+        lastLongSignalBar = idx;
+      }
+      if (shortSignal && idx >= 3) {
+        if (condNew3Short) { shortScore -= 20; shortWarnings += 'New3 '; }
+        if (condDP) { shortScore -= 20; shortWarnings += 'DP '; }
+        if (largerWeird) { shortScore -= 20; shortWarnings += 'Body '; }
+        else if (smallerWeird && !(largerVol > 0 && smallerVol < 0.7 * largerVol)) { shortScore -= 20; shortWarnings += 'Body '; }
+        if (condOppLong) { shortScore -= 20; shortWarnings += 'L' + (idx - lastLongSignalBar) + 'm '; }
+        if (condVOL) { shortScore -= 20; shortWarnings += 'VOL '; }
+        if (ssvShortHighDV) { shortScore -= 10; shortWarnings += 'HighDV '; }
+        lastShortSignalBar = idx;
+      }
+
+      /* ---------- non-recur: a signal below 100 needs the very next candle to be a V ---------- */
+      if (longSignal && longScore > 0 && longScore < 100) { waiting = true; nrType = 1; nrBar = idx; nrScore = longScore; nrWarnings = longWarnings; }
+      if (shortSignal && shortScore > 0 && shortScore < 100) { waiting = true; nrType = -1; nrBar = idx; nrScore = shortScore; nrWarnings = shortWarnings; }
+      let nonRecurFound = false, nonRecurVoided = false;
+      if (waiting && idx > nrBar) {
+        const isOppositeSig = color === -nrType && (currentClass === 'SV' || currentClass === 'SS');
+        if (isOppositeSig) { nonRecurVoided = true; waiting = false; }
+        else if (idx === nrBar + 1) {
+          if (currentClass === 'V') nonRecurFound = true; else nonRecurVoided = true;
+          waiting = false;
+        }
+      }
+
+      /* ---------- ride: after an entry, each later candle whose predecessor is clean prints a ride ---------- */
+      const longConfirmed = (longSignal && longScore === 100) || (nonRecurFound && nrType === 1);
+      const shortConfirmed = (shortSignal && shortScore === 100) || (nonRecurFound && nrType === -1);
+      const longNotConfirmed = (longSignal && longScore < 100) || (nonRecurVoided && nrType === 1);
+      const shortNotConfirmed = (shortSignal && shortScore < 100) || (nonRecurVoided && nrType === -1);
+      if (longConfirmed) { rideDirection = 1; rideStartBar = idx; }
+      else if (shortConfirmed) { rideDirection = -1; rideStartBar = idx; }
+      else if (longNotConfirmed && confirmedLabel === 'Green Cluster') { rideDirection = 1; rideStartBar = idx; }
+      else if (shortNotConfirmed && confirmedLabel === 'Red Cluster') { rideDirection = -1; rideStartBar = idx; }
+      const isRedStable = stable[idx] === 1 && color === -1, isGreenStable = stable[idx] === 1 && color === 1;
+      if (rideDirection === 1 && idx > rideStartBar && (isRedStable || shortSignal)) { rideDirection = 0; rideStartBar = -1; }
+      if (rideDirection === -1 && idx > rideStartBar && (isGreenStable || longSignal)) { rideDirection = 0; rideStartBar = -1; }
+      let rideSignal = false;
+      if (rideDirection !== 0 && idx > rideStartBar && idx >= 2) {
+        const p = idx - 1, opp = -rideDirection;
+        const prevIsSS = cls[p] === 'SS';
+        const prevHasLargeDV = vol[idx - 2] > 0 && vol[p] > vol[idx - 2] * cfg.volMultiplier;
+        const prevIsOppStable = stable[p] === 1 && col[p] === opp;
+        const prevIsSemiStable = semiMax != null && col[p] === opp && vol[p] <= semiMax;
+        if (!prevIsSS && !prevHasLargeDV && !prevIsOppStable && !prevIsSemiStable) rideSignal = true;
+      }
+
+      /* ---------- what the script would label on this candle ---------- */
+      const emit = (kind, dir, name, score, warnings) => events.push({
+        t: b.t, kind: kind, dir: dir, name: name, score: score, warnings: (warnings || '').trim(), close: b.c, regime: confirmedLabel,
+        pair: (prevClass || '-') + ' + ' + (currentClass || '-'), prevVol: prevVol, vol: currVol, dv: prevVol > 0 ? currVol / prevVol : null
+      });
+      if (shortSignal && shortScore === 100) emit('entry', -1, 'SHORT 100', 100, '');
+      if (shortSignal && shortScore < 100) emit('wait', -1, 'WAIT SHORT', shortScore, shortWarnings);
+      if (nonRecurFound && nrType === -1) emit('entry', -1, 'ENTER SHORT', nrScore, nrWarnings);
+      if (nonRecurVoided && nrType === -1) emit('void', -1, 'VOID SHORT', nrScore, nrWarnings);
+      if (deferredShortVoided) emit('void', -1, 'VOID SHORT (WEIRD BODY)', null, '');
+      if (rideSignal && rideDirection === -1) emit('ride', -1, 'RIDE SHORT', null, '');
+      if (longSignal && longScore === 100) emit('entry', 1, 'LONG 100', 100, '');
+      if (longSignal && longScore < 100) emit('wait', 1, 'WAIT LONG', longScore, longWarnings);
+      if (nonRecurFound && nrType === 1) emit('entry', 1, 'ENTER LONG', nrScore, nrWarnings);
+      if (nonRecurVoided && nrType === 1) emit('void', 1, 'VOID LONG', nrScore, nrWarnings);
+      if (deferredLongVoided) emit('void', 1, 'VOID LONG (WEIRD BODY)', null, '');
+      if (rideSignal && rideDirection === 1) emit('ride', 1, 'RIDE LONG', null, '');
+      return events;
+    }
+
+    /* Read-only view of the state after the last pushed candle. */
+    function snapshot() {
+      const n = vol.length, i = n - 1;
+      return {
+        bars: n, initialized: initialized, initBars: cfg.initBars,
+        firstTime: n ? time[0] : null,
+        last: n ? { t: time[i], cls: cls[i], color: col[i], stable: stable[i] === 1, vol: vol[i] } : null,
+        sigRefVol: sigRefVol, sigRefTime: sigRefIdx >= 0 ? time[sigRefIdx] : null, sigRefColor: sigRefIdx >= 0 ? col[sigRefIdx] : 0,
+        stableRefAvgVol: stableRefAvgVol, stableRefTime: stableRefIdx2 >= 0 ? time[stableRefIdx2] : null, semiStableRefMaxVol: semiMaxLast,
+        preExisting: preExisting,
+        regime: confirmedLabel, netChange: netChangeLast, threshold: thresholdLast, retracePct: retraceLast,
+        clusterWindowFull: n > cfg.clusterConfirmBars,
+        waiting: waiting ? { dir: nrType, score: nrScore, warnings: nrWarnings.trim() } : null,
+        pendingWeird: pendingWeirdLongBar >= 0 ? 1 : pendingWeirdShortBar >= 0 ? -1 : 0,
+        ride: rideDirection !== 0 ? { dir: rideDirection, since: time[rideStartBar] } : null,
+        barsToTimeout: initialized ? Math.max(0, cfg.timeoutBars - (i - lastRecalibBar)) : null,
+        timeouts: timeouts, stableEvents: stableEvents
+      };
+    }
+
+    return {
+      push: push, snapshot: snapshot, cfg: cfg,
+      classOf: i => cls[i], stableOf: i => stable[i] === 1,
+      classify: v => (initialized ? classify(v, sigRefVol) : '')      // what a forming candle's volume would be classed as right now
+    };
+  }
+
+  /* All events from a list of closed candles. */
+  function run(bars, cfg) {
+    const eng = create(cfg), events = [];
+    for (let i = 0; i < bars.length; i++) { const ev = eng.push(bars[i]); for (let k = 0; k < ev.length; k++) events.push(ev[k]); }
+    return { events: events, engine: eng };
+  }
+
+  return { DEFAULTS, SHORT_UPPER, HIGH_DV, create, run };
+})();
+</script>
+
+<!-- ============================================================================================
+     CLUSTER FEED. Pure logic: wraps the engine and records what the script labels on each candle.
+     It only reads the engine's public state; no rule is changed or added.
+     ============================================================================================ -->
+<script id="cluster-feed">
+const ClusterFeed = (() => {
+  'use strict';
+
+  function create(cfg) {
+    const eng = VolRecal.create(cfg);
+    const time = [], col = [], vol = [], semi = [], tmo = [], pairEnd = [], events = [], index = new Map();
+    let timeouts = 0, stableEvents = 0, seq = 0;
+
+    /* One CLOSED candle { t, o, h, l, c, v }. Returns the events the engine printed on it. */
+    function push(b) {
+      const evs = eng.push(b), s = eng.snapshot(), color = b.c >= b.o ? 1 : -1, i = time.length;
+      index.set(b.t, i);
+      time.push(b.t); col.push(color); vol.push(b.v);
+      // Semi-Stable, as the script's Fully Review Mode marks it (no position needed): a candle of the stable colour
+      // (opposite the significant reference as it stands after this candle) trading no more than the larger candle of
+      // the stable reference pair.
+      semi.push(s.semiStableRefMaxVol != null && s.sigRefTime != null && color === -s.sigRefColor && b.v <= s.semiStableRefMaxVol ? 1 : 0);
+      tmo.push(s.timeouts > timeouts ? 1 : 0); timeouts = s.timeouts;
+      pairEnd.push(s.stableEvents > stableEvents ? 1 : 0); stableEvents = s.stableEvents;      // second candle of a stable pair
+      for (let k = 0; k < evs.length; k++) { evs[k].id = ++seq; evs[k].i = i; events.push(evs[k]); }
+      return evs;
+    }
+
+    /* What the script labels besides its signals, oldest first: Stable on both candles of a stable pair, SS or SV on a
+       significant candle, Semi-Stable, Timeout; last, the stable reference in force now, on the second candle of its pair.
+       type: 'stable' | 'ss' | 'sv' | 'semi' | 'timeout' | 'ref'. */
+    function labels() {
+      const out = [];
+      for (let i = 0; i < time.length; i++) {
+        const k = eng.classOf(i);
+        if (eng.stableOf(i)) out.push({ t: time[i], i: i, type: 'stable', color: col[i], pairEnd: pairEnd[i] === 1 });
+        if (k === 'SS' || k === 'SV') out.push({ t: time[i], i: i, type: k === 'SS' ? 'ss' : 'sv', color: col[i], vol: vol[i] });
+        if (semi[i] === 1) out.push({ t: time[i], i: i, type: 'semi', color: col[i], vol: vol[i] });
+        if (tmo[i] === 1) out.push({ t: time[i], i: i, type: 'timeout', color: col[i] });
+      }
+      const s = eng.snapshot();
+      if (s.stableRefTime != null && s.stableRefAvgVol != null && index.has(s.stableRefTime)) {
+        const i2 = index.get(s.stableRefTime);
+        out.push({ t: time[i2], i: i2, type: 'ref', color: col[i2], avg: s.stableRefAvgVol, cls1: i2 >= 1 ? eng.classOf(i2 - 1) : '', cls2: eng.classOf(i2) });
+      }
+      return out;
+    }
+
+    return {
+      push: push, labels: labels, events: events, engine: eng,
+      count: () => time.length, indexOf: t => (index.has(t) ? index.get(t) : -1),
+      barInfo: i => ({ t: time[i], color: col[i], vol: vol[i], cls: eng.classOf(i), stable: eng.stableOf(i), semi: semi[i] === 1, timeout: tmo[i] === 1 })
+    };
+  }
+
+  return { create };
+})();
+</script>
+
+<!-- ============================================================================================
+     MOMENTUM ENGINE, copied unchanged from momentum_cluster_v1.html.
+     ============================================================================================ -->
+<script id="momentum-engine">
+const Momentum = (() => {
+  'use strict';
+
+  const BIN_SIZE = 1;         // USDT per bin. Bins are fixed and rounded down: [3245, 3246), [3246, 3247), ...
+  const BINS_PER_SIDE = 3;    // each side is measured over three consecutive bins, starting at the bin of its best price
+  const UNIT = 1e8;           // volumes are held as integers of 1e-8 ETH so deltas and zero ticks are exact
+  // Default coefficients. cfg.signalMin and cfg.minPriceMove override them tick by tick.
+  const SIGNAL_MIN = 3.5;     // a Long or Short signal prints when Z >= signalMin; there is no weaker tier
+  const MIN_PRICE_MOVE = 0;   // USDT the price must move in the signal's direction; 0 = any nonzero change
+  const STRONG_DELTA = 500;   // ETH. A signal whose larger side changed by MORE than this is Strong (grey highlight and sound)
+  const MAD_TO_SD = 1.4826;   // makes the median absolute deviation comparable to a standard deviation
+  const SCALE_FLOOR = 0.25;   // the scale is never smaller than a quarter of the median gap
+  const HISTORY_CAP = 5000;   // upper bound on the configurable window
+
+  const binOf = price => Math.floor(price / BIN_SIZE) * BIN_SIZE;
+  const toUnits = qty => Math.round(parseFloat(qty) * UNIT);
+
+  /* Turn a Binance depth payload into the two measured volumes.
+       Bid volume = visible bid ETH in the bin holding the best bid and the two bins below it.
+       Ask volume = visible ask ETH in the bin holding the best ask and the two bins above it.
+     Bids and asks are summed separately even where the two ranges share a bin; a bin with no levels counts as 0.
+     bidBin and askBin are the two best bins (the reset rule watches them); bidLo..bidHi and askLo..askHi are the
+     [lower, upper) price ranges actually summed. */
+  function readBook(depth, limit) {
+    const bids = depth && depth.bids, asks = depth && depth.asks;
+    if (!Array.isArray(bids) || !Array.isArray(asks) || !bids.length || !asks.length) throw new Error('empty order book');
+
+    let bestBid = -Infinity, lowBid = Infinity, bestAsk = Infinity, highAsk = -Infinity;
+    for (let i = 0; i < bids.length; i++) {
+      const p = +bids[i][0];
+      if (p > bestBid) bestBid = p;
+      if (p < lowBid) lowBid = p;
+    }
+    for (let i = 0; i < asks.length; i++) {
+      const p = +asks[i][0];
+      if (p < bestAsk) bestAsk = p;
+      if (p > highAsk) highAsk = p;
+    }
+    if (!Number.isFinite(bestBid) || !Number.isFinite(bestAsk)) throw new Error('unreadable order book');
+
+    const bidBin = binOf(bestBid), askBin = binOf(bestAsk);
+    const bidLo = bidBin - (BINS_PER_SIDE - 1) * BIN_SIZE, bidHi = bidBin + BIN_SIZE;   // best-bid bin and the two below
+    const askLo = askBin, askHi = askBin + BINS_PER_SIDE * BIN_SIZE;                     // best-ask bin and the two above
+    // per-bin totals, nearest the best price first; a bin without levels stays 0
+    const bidBinUnits = new Array(BINS_PER_SIDE).fill(0), askBinUnits = new Array(BINS_PER_SIDE).fill(0);
+    for (let i = 0; i < bids.length; i++) {
+      const k = Math.round((bidBin - binOf(+bids[i][0])) / BIN_SIZE);      // 0 = best-bid bin, 1 and 2 = the bins below it
+      if (k >= 0 && k < BINS_PER_SIDE) bidBinUnits[k] += toUnits(bids[i][1]);
+    }
+    for (let i = 0; i < asks.length; i++) {
+      const k = Math.round((binOf(+asks[i][0]) - askBin) / BIN_SIZE);      // 0 = best-ask bin, 1 and 2 = the bins above it
+      if (k >= 0 && k < BINS_PER_SIDE) askBinUnits[k] += toUnits(asks[i][1]);
+    }
+    const bidUnits = bidBinUnits.reduce((a, v) => a + v, 0), askUnits = askBinUnits.reduce((a, v) => a + v, 0);
+    if (!Number.isFinite(bidUnits) || !Number.isFinite(askUnits)) throw new Error('unreadable quantity');
+
+    return {
+      bestBid, bestAsk, bidBin, askBin, bidLo, bidHi, askLo, askHi, bidUnits, askUnits, bidBinUnits, askBinUnits,
+      // A range is fully visible when the returned levels reach its far edge, or the whole book was returned.
+      bidCovered: bids.length < limit || lowBid <= bidLo,
+      askCovered: asks.length < limit || highAsk >= askHi
+    };
+  }
+
+  /* gaps: one value per valid tick, | |bid delta| - |ask delta| | in integer units. This is the history "normal" is learned from. */
+  function createState() {
+    return { ref: null, gaps: [], validTicks: 0 };
+  }
+
+  /* Outage, pause or stall: drop the reference so the next good pair is a fresh baseline.
+     Calibration history is kept. */
+  function invalidate(state) { state.ref = null; }
+
+  function reset(state) {
+    state.ref = null; state.gaps.length = 0; state.validTicks = 0;
+  }
+
+  function medianOfSorted(a) {
+    const n = a.length, m = n >> 1;
+    return n % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  /* Baseline from the last n gaps: the median gap (normal), the median absolute deviation from it (how much normal varies),
+     and the scale Z is measured in. The scale is 0 only when more than half of those gaps are zero. */
+  function baseline(gaps, n) {
+    const len = Math.min(gaps.length, n);
+    if (len === 0) return { samples: 0, median: null, mad: null, scale: null };
+    const sorted = gaps.slice(gaps.length - len).sort((x, y) => x - y);
+    const median = medianOfSorted(sorted);
+    const mad = medianOfSorted(sorted.map(g => Math.abs(g - median)).sort((x, y) => x - y));
+    return { samples: len, median, mad, scale: Math.max(MAD_TO_SD * mad, SCALE_FLOOR * median) };
+  }
+
+  /* One tick. snap = { book: readBook(...), price, time }.
+     cfg = { window, warmup, maxGapMs, signalMin?, minPriceMove? }; missing coefficients use the defaults above.
+     Coefficients only classify the current tick: the history and its baseline are the same whatever they are.
+     Returns a record describing exactly what was decided and why. Mutates state. */
+  function step(state, snap, cfg) {
+    const signalMin = cfg.signalMin != null ? cfg.signalMin : SIGNAL_MIN;
+    const minPriceMove = cfg.minPriceMove != null ? cfg.minPriceMove : MIN_PRICE_MOVE;
+    const b = snap.book;
+    const cur = {
+      bidBin: b.bidBin, askBin: b.askBin, bidUnits: b.bidUnits, askUnits: b.askUnits,
+      price: snap.price, time: snap.time
+    };
+    const historyLen = state.gaps.length;
+    const base = baseline(state.gaps, cfg.window);         // from the ticks before this one: it is added to history only after scoring
+    const out = {
+      kind: 'valid', stalled: false,
+      time: snap.time, price: snap.price,
+      bestBid: b.bestBid, bestAsk: b.bestAsk,
+      bidBin: b.bidBin, askBin: b.askBin, bidUnits: b.bidUnits, askUnits: b.askUnits,
+      bidLo: b.bidLo, bidHi: b.bidHi, askLo: b.askLo, askHi: b.askHi,   // the [lower, upper) ranges the two volumes were summed over
+      bidCovered: b.bidCovered, askCovered: b.askCovered,
+      bidDelta: 0, askDelta: 0, bidAbs: 0, askAbs: 0, priceChange: 0,
+      gap: null,                                            // | |bid delta| - |ask delta| | of this tick
+      median: base.median, mad: base.mad, scale: base.scale, samples: base.samples,
+      historyLen,
+      warm: historyLen >= cfg.warmup,
+      candidate: null, score: null, usedSide: null,
+      signal: null,                                         // 'LONG SIGNAL' | 'SHORT SIGNAL' | 'STRONG LONG' | 'STRONG SHORT' | null
+      strong: false,                                        // a signal whose larger |delta| is above STRONG_DELTA ETH
+      signalMin, minPriceMove,                              // the coefficients this tick was judged with
+      note: ''
+    };
+    const ref = state.ref;
+
+    if (!ref) {
+      state.ref = cur;
+      out.kind = 'baseline';
+      out.note = 'REFERENCE TICK';
+      return out;
+    }
+    if (cfg.maxGapMs && snap.time - ref.time > cfg.maxGapMs) {
+      state.ref = cur;
+      out.kind = 'baseline';
+      out.stalled = true;
+      out.note = 'REFERENCE TICK';
+      return out;
+    }
+    // Bin reset rule: a move to a different price bucket must never create a volume spike. The three-bin ranges hang off
+    // the two best bins, so a change of either best bin means the sums cover different prices than the reference did.
+    if (cur.bidBin !== ref.bidBin || cur.askBin !== ref.askBin) {
+      state.ref = cur;
+      out.kind = 'reset';
+      out.note = 'BEST BIN CHANGED';
+      return out;
+    }
+
+    const bidDelta = cur.bidUnits - ref.bidUnits;          // signed change, integer units: displayed, never scored
+    const askDelta = cur.askUnits - ref.askUnits;
+    const bidAbs = Math.abs(bidDelta), askAbs = Math.abs(askDelta);   // the measured delta: size of the change, sign ignored
+    const priceChange = Math.round((cur.price - ref.price) * 1e8) / 1e8;
+    const gap = Math.abs(bidAbs - askAbs);                 // how far the larger change exceeds the smaller one
+    out.bidDelta = bidDelta; out.askDelta = askDelta; out.bidAbs = bidAbs; out.askAbs = askAbs; out.priceChange = priceChange; out.gap = gap;
+
+    // Direction first: the side with the larger absolute delta, confirmed by a price move of at least the minimum.
+    // The move and the minimum are compared in 1e-8 USDT units, so a 0.07 move meets a 0.07 minimum exactly.
+    const moveUnits = Math.round(Math.abs(priceChange) * 1e8);
+    const moveOk = moveUnits > 0 && moveUnits >= Math.round(minPriceMove * 1e8);
+    if (askAbs > bidAbs && priceChange > 0 && moveOk) out.candidate = 'LONG';
+    else if (bidAbs > askAbs && priceChange < 0 && moveOk) out.candidate = 'SHORT';
+
+    if (!out.candidate) {
+      out.note = priceChange === 0 ? 'FLAT PRICE'
+        : askAbs === bidAbs ? 'DELTAS TIED'
+        : priceChange > 0 && bidAbs > askAbs ? 'PRICE UP BUT BID DELTA IS LARGER'
+        : priceChange < 0 && askAbs > bidAbs ? 'PRICE DOWN BUT ASK DELTA IS LARGER'
+        : 'PRICE MOVE BELOW MINIMUM';
+    } else {
+      out.usedSide = out.candidate === 'LONG' ? 'ASK' : 'BID';      // the side with the larger change
+      if (!out.warm) {
+        out.note = 'WARM-UP';
+      } else if (!(base.scale > 0)) {
+        out.note = 'FLAT BASELINE';                         // more than half of recent gaps are zero: nothing to measure against
+      } else {
+        // Z = (gap - median gap) / scale, scale = max(1.4826 x MAD, 0.25 x median gap)
+        // The minimum is inclusive and applied to the full-precision score.
+        const score = (gap - base.median) / base.scale;
+        out.score = score;
+        if (score >= signalMin) {
+          // Strictly more than 500 ETH on the larger side, compared in integer units: exactly 500 is not strong.
+          out.strong = Math.max(bidAbs, askAbs) > STRONG_DELTA * UNIT;
+          out.signal = out.strong ? 'STRONG ' + out.candidate : out.candidate + ' SIGNAL';
+        } else {
+          out.note = 'SCORE BELOW ' + signalMin;
+        }
+      }
+    }
+
+    // Scored first, added to history second. Every valid tick's gap is kept, with or without a candidate.
+    state.gaps.push(gap);
+    if (state.gaps.length > HISTORY_CAP) state.gaps.shift();
+    state.validTicks++;
+    state.ref = cur;
+    return out;
+  }
+
+  return { BIN_SIZE, BINS_PER_SIDE, UNIT, SIGNAL_MIN, MIN_PRICE_MOVE, STRONG_DELTA, MAD_TO_SD, SCALE_FLOOR, HISTORY_CAP, binOf, readBook, baseline, createState, invalidate, reset, step };
+})();
+</script>
+
+<script id="cluster-app">
+(() => {
+  'use strict';
+
+  /* =====================================================================================
+     CONSTANTS
+     ===================================================================================== */
+  const SYMBOL = 'ETHUSDT';
+  const STREAMS = ['ethusdt@miniTicker', 'ethusdt@kline_1m'];        // Spot: last price once per second, 1 minute candles
+  const REST_BASES = ['https://api.binance.com', 'https://data-api.binance.vision', 'https://api-gcp.binance.com', 'https://api1.binance.com'];
+  const WS_BASES = ['wss://stream.binance.com:9443', 'wss://stream.binance.com:443', 'wss://data-stream.binance.vision'];
+  const PRIOR_BARS = 3000;                  // closed candles loaded before the forming one: the backtest (same depth as momentum_cluster_v1.html)
+  const PAGE = 1000;                        // most candles Binance returns per request
+  const CANDLE_MS = 60000;
+  const RECONNECT_MS = [1000, 2000, 4000, 8000, 15000, 30000];
+  const OPEN_TIMEOUT_MS = 8000, SILENCE_MS = 15000, WAKE_STALE_MS = 5000, REST_TIMEOUT_MS = 12000;
+  const HISTORY_RETRY_MS = 5000, REPAIR_AFTER_MS = 4000, REPAIR_MIN_GAP_MS = 15000;
+  const STORE_KEY = 'ethcluster.markers';
+  const LWC = {
+    url: 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js',
+    integrity: 'sha384-KkYqTZlM13Zya6fVUF3IGCBOQ1ehFeJVVgxaVvD/0MebineF9EI8Jkd3NnWNChqN'
+  };
+  const PLOT = { up: '#2ebd85', down: '#f6465d', upVol: 'rgba(46, 189, 133, .42)', downVol: 'rgba(246, 70, 93, .42)', upSoft: 'rgba(46, 189, 133, .6)', downSoft: 'rgba(246, 70, 93, .6)' };
+  const MARK = { grey: 'rgba(0, 0, 0, .5)', stable: '#7c3aed', semi: '#0891b2', ref: '#2563eb', timeout: '#d97706' };
+  const MONO = '"JetBrains Mono", "IBM Plex Mono", "SF Mono", "Cascadia Mono", ui-monospace, Menlo, Consolas, monospace';
+
+  /* Every kind of marker the chart can draw: key, name, what it is, on by default, settings group, glyph, glyph colour. */
+  const KINDS = [
+    ['vEntry', 'Entry', 'L 100, S 100 and confirmed entries', true, 'signal', '▲', PLOT.up],
+    ['vWait', 'Wait', 'Score below 100: waiting for one V candle', true, 'signal', '●', MARK.grey],
+    ['vVoid', 'Void', 'A wait or deferred entry that failed', true, 'signal', '■', MARK.grey],
+    ['vRide', 'Ride', 'Small arrows on clean candles after an entry', true, 'signal', '▲', PLOT.upSoft],
+    ['vSS', 'SS', 'Volume at least 90% of the significant reference; coloured like its candle', true, 'label', 'SS', '#000'],
+    ['vSV', 'SV', 'Volume from 45% to 90% of the significant reference; coloured like its candle', true, 'label', 'SV', '#000'],
+    ['vStable', 'Stable', 'Both candles of a stable pair', true, 'label', '●', MARK.stable],
+    ['vSemi', 'Semi-Stable', 'Stable-colour candle no larger than the stable pair’s bigger candle', false, 'label', '●', MARK.semi],
+    ['vRef', 'Stable reference', 'The pair the current stable reference comes from', true, 'label', '▲', MARK.ref],
+    ['vTimeout', 'Timeout', '30 candles without a recalibration', true, 'label', '■', MARK.timeout]
+  ];
+  const EVENT_KIND = { entry: 'vEntry', wait: 'vWait', void: 'vVoid', ride: 'vRide' };
+  const LABEL_KIND = { ss: 'vSS', sv: 'vSV', stable: 'vStable', semi: 'vSemi', ref: 'vRef', timeout: 'vTimeout' };
+
+  /* =====================================================================================
+     STATE
+     ===================================================================================== */
+  const S = {
+    px: 0, pxAt: 0,
+    ws: null, wsIdx: 0, restIdx: 0, attempt: 0, gen: 0, reconnectTimer: 0,
+    lastMsgAt: 0, backoffUntil: 0, status: 'connecting', stale: false,
+    counts: { ticks: 0, sockets: 0 }
+  };
+  // candle store: bars are { t: open time ms, o, h, l, c, v, fin: true once the candle is closed and its values are final }
+  const C = { chart: null, candle: null, vol: null, markers: null, bars: [], loaded: false, full: false, last: false, touched: -1, klineAt: 0,
+    histBusy: false, histLoads: 0, lastRepairAt: 0, unfinSince: 0, pending: new Map(), failed: false, hoverT: null, loadGen: 0, timer: '' };
+  // cluster: the engine wrapper and how far the candle store has been fed into it
+  const K = { feed: ClusterFeed.create(), next: 0, anchor: 0, rebuilds: 0, all: [], shownMarkers: [] };
+  const prefs = {};
+
+  /* =====================================================================================
+     SMALL HELPERS
+     ===================================================================================== */
+  const $ = id => document.getElementById(id);
+  const els = {};
+  ['status', 'statusText', 'lastPx', 'tabChart', 'tabMomentum', 'tabSettings', 'paneChart', 'paneMomentum', 'paneSettings', 'moState', 'moStateText', 'moRule', 'moLast', 'moWarn', 'moList', 'moEmpty', 'msg', 'chart', 'chartMsg', 'btnLatest', 'detail',
+    'setSignals', 'setLabels', 'btnReset', 'setBacktest'].forEach(id => { els[id] = $(id); });
+
+  const NF0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+  const NF2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pad2 = n => String(n).padStart(2, '0');
+  const hm = t => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const dayHm = t => { const d = new Date(t); return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + hm(t); };
+  const sentence = s => s.charAt(0) + s.slice(1).toLowerCase();
+  const setText = (el, text) => { if (el._t !== text) { el._t = text; el.textContent = text; } };
+
+  function loadPrefs() {
+    KINDS.forEach(k => { prefs[k[0]] = k[3]; });
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (saved && typeof saved === 'object') KINDS.forEach(k => { if (typeof saved[k[0]] === 'boolean') prefs[k[0]] = saved[k[0]]; });
+    } catch (e) { /* storage unavailable or unreadable: defaults */ }
+  }
+  function savePrefs() { try { localStorage.setItem(STORE_KEY, JSON.stringify(prefs)); } catch (e) { /* storage unavailable */ } }
+
+  const STATUS_TEXT = { connecting: 'Connecting', loading: 'Loading', live: 'Live', reconnecting: 'Reconnecting', offline: 'Offline' };
+  function setStatus(state) {
+    S.status = state;
+    if (els.status.dataset.state !== state) els.status.dataset.state = state;
+    setText(els.statusText, STATUS_TEXT[state] || state);
+  }
+  function refreshStatus() {
+    const open = S.ws && S.ws.readyState === 1;
+    if (open) setStatus(C.loaded ? 'live' : 'loading');
+  }
+  function showMsg(text) { setText(els.msg, text); els.msg.classList.add('on'); }
+  function hideMsg() { els.msg.classList.remove('on'); }
+  function chartMsg(text) { if (text) { setText(els.chartMsg, text); els.chartMsg.hidden = false; } else els.chartMsg.hidden = true; }
+
+  // GET a Binance market-data path, trying each address in turn (some are blocked in some countries)
+  async function fetchJson(path) {
+    let lastErr = new Error('no endpoint');
+    for (let k = 0; k < REST_BASES.length; k++) {
+      const idx = (S.restIdx + k) % REST_BASES.length;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), REST_TIMEOUT_MS);
+      try {
+        const res = await fetch(REST_BASES[idx] + path, { signal: ctl.signal, cache: 'no-store' });
+        if (res.status === 429 || res.status === 418) {
+          const ra = parseInt(res.headers.get('Retry-After'), 10);
+          S.backoffUntil = Date.now() + (ra > 0 ? ra * 1000 : (res.status === 418 ? 300000 : 60000));
+          const err = new Error('Binance rate limit (HTTP ' + res.status + ')'); err.rateLimited = true; throw err;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const j = await res.json();
+        S.restIdx = idx;
+        return j;
+      } catch (err) {
+        lastErr = err;
+        if (err.rateLimited) break;
+      } finally { clearTimeout(timer); }
+    }
+    throw lastErr;
+  }
+  async function fetchKlines(limit, endTime) {
+    const raw = await fetchJson('/api/v3/klines?symbol=' + SYMBOL + '&interval=1m&limit=' + limit + (endTime != null ? '&endTime=' + endTime : ''));
+    if (!Array.isArray(raw)) throw new Error('unexpected response');
+    return raw.map(r => ({ t: r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5], fin: true }));
+  }
+  const sameBar = (a, b) => a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c && a.v === b.v;
+  function barIndex(t) {                    // binary search by open time
+    let lo = 0, hi = C.bars.length - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1, x = C.bars[m].t; if (x === t) return m; if (x < t) lo = m + 1; else hi = m - 1; }
+    return -1;
+  }
+
+  /* =====================================================================================
+     CANDLE HISTORY AND THE BACKTEST
+     On load: PRIOR_BARS closed candles plus the forming one. The engine is run over every closed candle, oldest first.
+     ===================================================================================== */
+  async function loadFull() {
+    if (C.histBusy) return;
+    C.histBusy = true;
+    const gen = ++C.loadGen;
+    try {
+      const wait = S.backoffUntil - Date.now();
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      let bars = await fetchKlines(PAGE);
+      if (!bars.length) throw new Error('no candles returned');
+      while (bars.length < PRIOR_BARS + 1) {
+        if (!C.loaded) chartMsg('Loading candles: ' + NF0.format(bars.length) + ' of ' + NF0.format(PRIOR_BARS + 1));
+        const want = Math.min(PAGE, PRIOR_BARS + 1 - bars.length);
+        let older;
+        try { older = await fetchKlines(want, bars[0].t - 1); } catch (err) { break; }      // keep what was loaded
+        older = older.filter(b => b.t < bars[0].t);
+        if (!older.length) break;
+        bars = older.concat(bars);
+      }
+      if (gen !== C.loadGen) return;
+      bars[bars.length - 1].fin = false;                 // the newest candle is still forming
+      C.bars = bars;
+      // candle events that arrived while the history was downloading: closed ones, and anything newer than the download
+      const lastT = bars[bars.length - 1].t;
+      Array.from(C.pending.values()).sort((a, b) => a.t - b.t).forEach(b => { if (b.fin || b.t > lastT) upsertBar(b); });
+      C.pending.clear();
+      C.loaded = true; C.full = true; C.histLoads++;
+      if (!S.px) S.px = Math.round(C.bars[C.bars.length - 1].c * 100);
+      K.anchor = Math.max(0, C.bars.length - 1 - PRIOR_BARS);
+      rebuildEngine();
+      hideMsg(); refreshStatus();
+      flushChart(); renderPrice();
+    } catch (err) {
+      if (gen !== C.loadGen) return;
+      const why = err && err.name === 'AbortError' ? 'timed out' : (err && err.message) || 'network error';
+      if (!C.loaded) chartMsg('Could not load candles from Binance (' + why + '). Retrying.');
+      setTimeout(() => { if (!C.loaded) loadFull(); }, HISTORY_RETRY_MS);
+    } finally { if (gen === C.loadGen) C.histBusy = false; }
+  }
+
+  /* After a reconnect, or when a closed candle's final values were missed: download the newest candles again and merge. */
+  async function repairHistory() {
+    if (C.histBusy || !C.loaded) return;
+    C.histBusy = true; C.lastRepairAt = Date.now();
+    const gen = C.loadGen;
+    try {
+      const fresh = await fetchKlines(PAGE);
+      if (gen !== C.loadGen || !fresh.length) return;
+      fresh[fresh.length - 1].fin = false;
+      if (fresh[0].t > C.bars[C.bars.length - 1].t + CANDLE_MS) {           // away for longer than one download covers: start over
+        C.histBusy = false; C.loaded = false; C.bars = []; C.pending.clear();
+        loadFull();
+        return;
+      }
+      let changedFed = false;
+      fresh.forEach(b => {
+        const i = barIndex(b.t);
+        if (i >= 0) {
+          const old = C.bars[i];
+          if (old.fin && !b.fin) return;                                   // never replace final values with forming ones
+          if (i < K.next && !sameBar(old, b)) changedFed = true;           // a candle the engine already took has different values
+          C.bars[i] = b;
+        } else if (b.t > C.bars[C.bars.length - 1].t) C.bars.push(b);
+      });
+      C.full = true; C.histLoads++;
+      if (changedFed) rebuildEngine(); else feedEngine();
+      flushChart();
+    } catch (err) { /* the next repair attempt or reconnect will try again */ }
+    finally { if (gen === C.loadGen) C.histBusy = false; }
+  }
+
+  /* Feed every closed candle the engine has not seen yet, in order. Stops at the first candle that is not final. */
+  function feedEngine() {
+    let fed = 0;
+    while (K.next < C.bars.length && C.bars[K.next].fin) { K.feed.push(C.bars[K.next]); K.next++; fed++; }
+    if (fed) { refreshMarkers(); renderBacktest(); renderDetail(); }
+    return fed;
+  }
+  function rebuildEngine() {
+    K.feed = ClusterFeed.create(); K.next = K.anchor; K.rebuilds++;
+    if (!feedEngine()) { refreshMarkers(); renderBacktest(); renderDetail(); }
+  }
+
+  function upsertBar(b) {
+    const n = C.bars.length;
+    if (!n || b.t >= C.bars[n - 1].t) {
+      if (n && b.t === C.bars[n - 1].t) {
+        if (C.bars[n - 1].fin && !b.fin) return;                           // a late forming update for a candle that already closed
+        C.bars[n - 1] = b;
+      } else C.bars.push(b);
+      if (C.touched !== -1 && C.touched !== b.t) C.full = true;
+      C.last = true; C.touched = b.t;
+    } else {
+      const i = barIndex(b.t);
+      if (i < 0 || (C.bars[i].fin && !b.fin)) return;
+      if (i < K.next && !sameBar(C.bars[i], b)) { C.bars[i] = b; C.full = true; rebuildEngine(); return; }
+      C.bars[i] = b; C.full = true;
+    }
+    if (b.fin) feedEngine();
+  }
+
+  function onKline(d) {
+    const k = d.k;
+    if (!k || k.i !== '1m') return;
+    const b = { t: k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, fin: k.x === true };
+    C.klineAt = d.E;
+    if (d.E >= S.pxAt) { S.px = Math.round(b.c * 100); S.pxAt = d.E; }
+    if (!C.loaded) { const p = C.pending.get(b.t); if (!(p && p.fin && !b.fin)) C.pending.set(b.t, b); return; }
+    upsertBar(b);
+  }
+
+  /* =====================================================================================
+     CONNECTION
+     ===================================================================================== */
+  function onMessage(raw) {
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+    const d = m && m.data ? m.data : m;
+    if (!d || !d.e) return;
+    S.lastMsgAt = Date.now();
+    if (S.stale) { S.stale = false; document.body.classList.remove('stale'); }
+    noteClock(d.E);
+    if (d.e === '24hrMiniTicker') { if (d.E >= S.pxAt) { S.px = Math.round(parseFloat(d.c) * 100); S.pxAt = d.E; } }
+    else if (d.e === 'kline') onKline(d);
+  }
+  /* Exchange clock, estimated from the stream's own timestamps: a message can only arrive late, never early, so the
+     largest recent (exchange time - phone time) is the best estimate of the difference between the two clocks. */
+  const clockOffsets = [];
+  function noteClock(E) { if (typeof E !== 'number') return; clockOffsets.push(E - Date.now()); if (clockOffsets.length > 20) clockOffsets.shift(); }
+  const exchangeNow = () => (clockOffsets.length ? Date.now() + Math.max.apply(null, clockOffsets) : null);
+
+  function closeSocket() {
+    const ws = S.ws; S.ws = null;
+    if (!ws) return;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try { ws.close(); } catch (e) { /* already closed */ }
+  }
+  function connect() {
+    clearTimeout(S.reconnectTimer);
+    closeSocket();
+    const gen = ++S.gen;
+    setStatus(S.attempt ? 'reconnecting' : 'connecting');
+    let ws;
+    try { ws = new WebSocket(WS_BASES[S.wsIdx] + '/stream?streams=' + STREAMS.join('/')); }
+    catch (e) { S.wsIdx = (S.wsIdx + 1) % WS_BASES.length; scheduleReconnect(false); return; }
+    S.ws = ws; S.counts.sockets++;
+    let opened = false;
+    const fail = () => {
+      if (gen !== S.gen) return;
+      clearTimeout(openTimer);
+      if (!opened) S.wsIdx = (S.wsIdx + 1) % WS_BASES.length;
+      scheduleReconnect(false);
+    };
+    const openTimer = setTimeout(() => { if (!opened) fail(); }, OPEN_TIMEOUT_MS);
+    ws.onopen = () => {
+      if (gen !== S.gen) return;
+      opened = true; clearTimeout(openTimer); S.lastMsgAt = Date.now(); S.attempt = 0;
+      refreshStatus();
+      if (C.loaded) repairHistory(); else loadFull();     // a reconnect also fills any candles missed while away
+    };
+    ws.onmessage = e => { if (gen === S.gen) onMessage(e.data); };
+    ws.onclose = fail;
+    ws.onerror = fail;
+  }
+  function scheduleReconnect(immediate) {
+    S.gen++;
+    closeSocket();
+    clockOffsets.length = 0;
+    if (C.loaded) { S.stale = true; document.body.classList.add('stale'); }
+    renderTimer();
+    const wait = immediate ? 0 : RECONNECT_MS[Math.min(S.attempt, RECONNECT_MS.length - 1)];
+    S.attempt++;
+    setStatus(navigator.onLine === false ? 'offline' : 'reconnecting');
+    clearTimeout(S.reconnectTimer);
+    S.reconnectTimer = setTimeout(connect, wait);
+  }
+  function wake() {
+    if (document.hidden) return;
+    const ws = S.ws;
+    if (ws && ws.readyState === 0) return;
+    const open = ws && ws.readyState === 1;
+    if (!open || Date.now() - S.lastMsgAt > WAKE_STALE_MS) { S.attempt = 0; scheduleReconnect(true); }
+  }
+  setInterval(() => {
+    if (document.hidden) return;
+    const ws = S.ws;
+    if (ws && ws.readyState === 1 && Date.now() - S.lastMsgAt > SILENCE_MS) scheduleReconnect(true);
+  }, 5000);
+
+  /* =====================================================================================
+     DISPLAY TICK: once per second the price and the newest candle are redrawn
+     ===================================================================================== */
+  function renderPrice() { setText(els.lastPx, S.px ? NF2.format(S.px / 100) : '–'); }
+  function tick() {
+    S.counts.ticks++;
+    renderPrice();
+    const n = C.bars.length;
+    if (C.loaded && n && S.px && S.pxAt) {
+      const last = C.bars[n - 1], p = S.px / 100, minute = Math.floor(S.pxAt / CANDLE_MS) * CANDLE_MS;
+      if (minute > last.t) upsertBar({ t: minute, o: p, h: p, l: p, c: p, v: 0, fin: false });       // a new minute began; its first candle event has not arrived yet
+      else if (minute === last.t && !last.fin && S.pxAt > C.klineAt && last.c !== p) upsertBar({ t: last.t, o: last.o, h: Math.max(last.h, p), l: Math.min(last.l, p), c: p, v: last.v, fin: false });
+    }
+    // a candle that closed without its final values arriving (missed stream message): download them
+    if (C.loaded && K.next < n - 1) {
+      if (!C.unfinSince) C.unfinSince = Date.now();
+      else if (Date.now() - C.unfinSince > REPAIR_AFTER_MS && Date.now() - C.lastRepairAt > REPAIR_MIN_GAP_MS) repairHistory();
+    } else C.unfinSince = 0;
+    flushChart();
+  }
+  setInterval(tick, 1000);
+
+  /* =====================================================================================
+     CHART: 1 minute candles with volume (TradingView Lightweight Charts)
+     ===================================================================================== */
+  // the library draws times as UTC, so shift each bar to the phone's local time
+  const chartTime = t => Math.floor(t / 1000) - new Date(t).getTimezoneOffset() * 60;
+  const candlePoint = b => ({ time: chartTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
+  const volPoint = b => ({ time: chartTime(b.t), value: b.v, color: b.c >= b.o ? PLOT.upVol : PLOT.downVol });
+
+  function barTimeAt(ct) {                   // the candle drawn at a chart time, or null
+    let lo = 0, hi = C.bars.length - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1, x = chartTime(C.bars[m].t); if (x === ct) return C.bars[m].t; if (x < ct) lo = m + 1; else hi = m - 1; }
+    return null;
+  }
+
+  function loadChartLib(attempt) {
+    const s = document.createElement('script');
+    s.src = LWC.url; s.integrity = LWC.integrity; s.crossOrigin = 'anonymous'; s.async = true;
+    s.onload = initChart;
+    s.onerror = () => {
+      s.remove();
+      if (attempt < 2) setTimeout(() => loadChartLib(attempt + 1), 3000);
+      else { C.failed = true; chartMsg('The chart could not be loaded. Check the connection and reload the page.'); }
+    };
+    document.head.appendChild(s);
+  }
+
+  function initChart() {
+    const L = window.LightweightCharts;
+    if (!L || C.chart) return;
+    try {
+      const chart = L.createChart(els.chart, {
+        autoSize: true,
+        layout: { background: { type: 'solid', color: '#ffffff' }, textColor: 'rgba(0, 0, 0, .62)', fontFamily: MONO, fontSize: 10, attributionLogo: true },
+        grid: { vertLines: { color: 'rgba(0, 0, 0, .05)' }, horzLines: { color: 'rgba(0, 0, 0, .05)' } },
+        rightPriceScale: { borderColor: 'rgba(0, 0, 0, .14)', scaleMargins: { top: 0.14, bottom: 0.24 } },
+        timeScale: { borderColor: 'rgba(0, 0, 0, .14)', timeVisible: true, secondsVisible: false, rightOffset: 10, barSpacing: 8, minBarSpacing: 1 },   // room on the right so the timer does not cover the newest candles
+        crosshair: { mode: L.CrosshairMode.Normal },
+        handleScroll: { horzTouchDrag: true, vertTouchDrag: false, mouseWheel: true, pressedMouseMove: true },
+        handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: true, axisDoubleClickReset: true }
+      });
+      C.candle = chart.addSeries(L.CandlestickSeries, { upColor: PLOT.up, downColor: PLOT.down, wickUpColor: PLOT.up, wickDownColor: PLOT.down, borderVisible: false,
+        priceFormat: { type: 'price', precision: 2, minMove: 0.01 }, lastValueVisible: true, priceLineVisible: true });
+      C.vol = chart.addSeries(L.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+      chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+      C.markers = L.createSeriesMarkers(C.candle, []);
+      chart.timeScale().subscribeVisibleLogicalRangeChange(() => { els.btnLatest.hidden = !(chart.timeScale().scrollPosition() < -3); });
+      els.btnLatest.addEventListener('click', () => chart.timeScale().scrollToRealTime());
+      // touching a candle shows what the engine printed on it
+      chart.subscribeCrosshairMove(param => {
+        const t = param && param.time != null && param.point ? barTimeAt(param.time) : null;
+        if (t !== C.hoverT) { C.hoverT = t; renderDetail(); }
+      });
+      C.chart = chart;
+      C.timer = null; renderTimer();
+      if (C.bars.length) { C.full = true; flushChart(); refreshMarkers(); }
+    } catch (err) {
+      C.failed = true; chartMsg('The chart could not be started. Reload the page.');
+    }
+  }
+
+  function flushChart() {
+    if (!C.chart || !C.loaded || !C.bars.length) return;
+    if (C.full) {
+      C.candle.setData(C.bars.map(candlePoint));
+      C.vol.setData(C.bars.map(volPoint));
+      chartMsg('');
+    } else if (C.last) {
+      const b = C.bars[C.bars.length - 1];
+      C.candle.update(candlePoint(b));
+      C.vol.update(volPoint(b));
+    }
+    C.full = false; C.last = false; C.touched = -1;
+  }
+
+  /* ---------- countdown to the close of the forming candle, shown on the price line (mm:ss, exchange time) ---------- */
+  function timerText() {
+    const now = exchangeNow();
+    if (now == null || !C.loaded || S.stale || !S.ws || S.ws.readyState !== 1) return '';
+    const left = CANDLE_MS - (now % CANDLE_MS);                    // 1 minute candles close on the exchange's minute
+    return '00:' + pad2(Math.min(59, Math.floor(left / 1000)));
+  }
+  function renderTimer() {
+    const text = timerText();
+    if (text === C.timer) return;
+    C.timer = text;
+    if (C.candle) C.candle.applyOptions({ title: text });
+  }
+  setInterval(renderTimer, 250);
+
+  /* =====================================================================================
+     MARKERS: the engine's signals and labels, filtered by the Settings switches
+     ===================================================================================== */
+  const eventText = e => sentence(e.name) + (e.kind !== 'ride' && e.score != null && e.name.indexOf('100') < 0 ? ' ' + e.score : '') + (e.warnings ? ' [' + e.warnings + ']' : '');
+  const colourOf = c => (c === 1 ? 'Green' : c === -1 ? 'Red' : '');
+
+  function labelMarker(l) {
+    const m = { t: l.t, i: l.i, type: LABEL_KIND[l.type], position: 'aboveBar', shape: 'square', size: 0.8 }, colour = l.color > 0 ? PLOT.up : PLOT.down;
+    if (l.type === 'ss' || l.type === 'sv') { m.color = colour; m.text = l.type.toUpperCase(); m.say = colourOf(l.color) + ' ' + m.text; }
+    else if (l.type === 'stable') { m.shape = 'circle'; m.color = MARK.stable; m.text = l.pairEnd ? 'Stable' : ''; m.say = 'Stable'; }       // the word sits on the candle where the pair is decided
+    else if (l.type === 'semi') { m.shape = 'circle'; m.color = MARK.semi; m.text = 'Semi'; m.say = 'Semi-Stable'; }
+    else if (l.type === 'timeout') { m.color = MARK.timeout; m.text = 'TIMEOUT'; m.say = 'Timeout: new SS reference'; }
+    else { m.position = 'belowBar'; m.shape = 'arrowUp'; m.color = MARK.ref; m.text = 'STABLE REF (' + l.cls1 + '+' + l.cls2 + ') avg:' + Math.round(l.avg); m.say = 'Stable reference (' + l.cls1 + ' + ' + l.cls2 + '), pair average ' + NF2.format(l.avg) + ' ETH'; }
+    return m;
+  }
+  function eventMarker(e) {
+    return {
+      t: e.t, i: e.i, type: EVENT_KIND[e.kind], say: eventText(e),
+      position: e.dir > 0 ? 'belowBar' : 'aboveBar',
+      shape: e.kind === 'wait' ? 'circle' : e.kind === 'void' ? 'square' : e.dir > 0 ? 'arrowUp' : 'arrowDown',
+      color: e.kind === 'entry' ? (e.dir > 0 ? PLOT.up : PLOT.down) : e.kind === 'ride' ? (e.dir > 0 ? PLOT.upSoft : PLOT.downSoft) : MARK.grey,
+      size: e.kind === 'entry' ? 1.3 : e.kind === 'ride' ? 0.6 : 0.8,
+      text: e.kind === 'wait' ? 'WAIT' : e.kind === 'void' ? 'VOID' : e.kind === 'ride' ? '' : (e.dir > 0 ? 'L ' : 'S ') + e.score
+    };
+  }
+  /* Every marker, oldest candle first; on one candle the labels come before the signals, as the script stacks them. */
+  function allMarkers() {
+    const perBar = new Map();
+    const add = m => { let a = perBar.get(m.i); if (!a) { a = []; perBar.set(m.i, a); } a.push(m); };
+    K.feed.labels().forEach(l => add(labelMarker(l)));
+    K.feed.events.forEach(e => add(eventMarker(e)));
+    const out = [];
+    Array.from(perBar.keys()).sort((a, b) => a - b).forEach(i => perBar.get(i).forEach(m => out.push(m)));
+    return out;
+  }
+  function refreshMarkers() {
+    const all = allMarkers();
+    K.all = all;
+    K.shownMarkers = all.filter(m => prefs[m.type]);
+    if (C.markers) C.markers.setMarkers(K.shownMarkers.map((m, n) => ({ time: chartTime(m.t), position: m.position, shape: m.shape, color: m.color, size: m.size, text: m.text || undefined, id: 'm' + n })));
+    renderCounts();
+  }
+
+  /* ---------- the line under the chart: the touched candle, or the newest signal ---------- */
+  function renderDetail() {
+    const el = els.detail, n = K.feed.count();
+    if (!n) { setText(el, C.loaded ? 'No closed candles yet.' : 'Waiting for candles.'); return; }
+    let text;
+    if (C.hoverT != null) {
+      const i = K.feed.indexOf(C.hoverT);
+      if (i < 0) text = hm(C.hoverT) + ' · candle still forming: scored when it closes';
+      else {
+        const b = K.feed.barInfo(i), says = K.all.filter(m => m.i === i && m.type !== 'vSS' && m.type !== 'vSV').map(m => m.say);
+        text = hm(b.t) + ' · ' + colourOf(b.color) + ' ' + (b.cls || 'unclassified') + ' · ' + NF2.format(b.vol) + ' ETH' + (says.length ? ' · ' + says.join(' · ') : '');
+      }
+    } else {
+      const ev = K.feed.events, lastEntry = (() => { for (let k = ev.length - 1; k >= 0; k--) if (ev[k].kind === 'entry') return ev[k]; return null; })();
+      const s = K.feed.engine.snapshot();
+      text = 'Last closed ' + hm(s.last.t) + ' · ' + colourOf(s.last.color) + ' ' + (s.last.cls || 'unclassified') + ' · ' + sentence(s.regime) +
+        (lastEntry ? ' · last entry ' + eventText(lastEntry) + ' at ' + dayHm(lastEntry.t) : ' · no entry in this history') + ' · touch a candle for details';
+    }
+    setText(el, text);
+  }
+
+  /* =====================================================================================
+     MOMENTUM FEED AND SIGNAL HISTORY
+     The same cycle as momentum_cluster_v1.html: once per interval the order book and the last price are requested
+     together, one cycle in flight at a time, and both must arrive inside the interval or the cycle fails. A failed
+     cycle drops the reference, so the next good pair is a fresh baseline. Signals go to the history list only: nothing
+     from Momentum is drawn on the chart.
+     ===================================================================================== */
+  const ME = Momentum;
+  const DEPTH_LIMIT = 1000;
+  const MO_ROWS = 500;
+  const MO = {
+    cfg: { intervalMs: 1000, window: 60, warmup: 60, signalMin: 3.5, minPriceMove: 0.01 },      // the desktop tool's defaults
+    state: ME.createState(), signals: [], running: true, gen: 0, busyGen: -1, ctl: null, plannedAt: 0,
+    ok: 0, fails: 0, lastOkAt: 0, lastTick: null, failed: false, err: '', warn: '',
+    baseIdx: 0, okOnBase: 0, lastBookId: null, repeats: 0, recent: [], log: []
+  };
+  const NF4 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const sign = v => (v > 0 ? '+' : v < 0 ? '-' : '');
+  const pxSigned = v => sign(v) + NF2.format(Math.abs(v));
+  const eth = units => NF4.format(units / ME.UNIT);
+  const ethSigned = units => sign(units) + NF4.format(Math.abs(units) / ME.UNIT);
+  const hms = ms => { const d = new Date(ms); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()); };
+  const stamp = ms => { const d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + hms(ms); };
+  const isLong = label => label.indexOf('LONG') >= 0;
+
+  function failure(endpoint, reason, status) { const e = new Error(endpoint + ': ' + reason); e.status = status || 0; return e; }
+  async function getJson(url, signal, endpoint) {
+    let res;
+    try { res = await fetch(url, { signal, cache: 'no-store' }); }
+    catch (e) { throw failure(endpoint, e && e.name === 'AbortError' ? 'timed out' : 'network error'); }
+    if (!res.ok) throw failure(endpoint, 'HTTP ' + res.status, res.status);
+    try { return await res.json(); }
+    catch (e) { throw failure(endpoint, e && e.name === 'AbortError' ? 'timed out' : 'unreadable response'); }
+  }
+  /* One back-off shared with the candle downloads: Binance counts request weight per IP address. */
+  function noteRateLimit(err) {
+    if (err && (err.status === 429 || err.status === 418)) {
+      const waitS = err.status === 418 ? 300 : 60;
+      S.backoffUntil = Math.max(S.backoffUntil, Date.now() + waitS * 1000);
+      return waitS;
+    }
+    return 0;
+  }
+  /* A worker keeps the cadence when the page is in the background (where the browser allows it). */
+  function makeTimer() {
+    let worker = null, id = 0, pending = null, handle = null;
+    const fire = () => { const f = pending; pending = null; if (f) f(); };
+    try {
+      const src = 'let h;onmessage=e=>{clearTimeout(h);if(e.data.ms>=0)h=setTimeout(()=>postMessage(e.data.id),e.data.ms)}';
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      worker.onmessage = e => { if (e.data === id) fire(); };
+      worker.onerror = () => { worker = null; if (pending) handle = setTimeout(fire, 0); };
+    } catch (_) { worker = null; }
+    return {
+      set(fn, ms) { this.clear(); pending = fn; id++; ms = Math.max(0, ms); if (worker) worker.postMessage({ id, ms }); else handle = setTimeout(fire, ms); },
+      clear() { pending = null; id++; clearTimeout(handle); if (worker) worker.postMessage({ id, ms: -1 }); }
+    };
+  }
+  const moTimer = makeTimer();
+
+  function moSchedule() {
+    if (!MO.running) return;
+    const now = Date.now();
+    MO.plannedAt += MO.cfg.intervalMs;
+    if (MO.plannedAt < now) MO.plannedAt = now;                // behind schedule: go now, never burst
+    if (MO.plannedAt < S.backoffUntil) MO.plannedAt = S.backoffUntil;
+    moTimer.set(moCycle, MO.plannedAt - now);
+  }
+
+  async function moCycle() {
+    if (!MO.running || MO.busyGen === MO.gen) return;
+    const myGen = MO.gen;
+    MO.busyGen = myGen;
+    const started = Date.now(), base = REST_BASES[MO.baseIdx];
+    const ctl = new AbortController();
+    MO.ctl = ctl;
+    const killer = setTimeout(() => ctl.abort(), MO.cfg.intervalMs);      // a cycle must finish inside one interval
+    try {
+      const pair = await Promise.all([
+        getJson(base + '/api/v3/depth?symbol=' + SYMBOL + '&limit=' + DEPTH_LIMIT, ctl.signal, 'order book'),
+        getJson(base + '/api/v3/ticker/price?symbol=' + SYMBOL, ctl.signal, 'ticker')
+      ]);
+      if (myGen !== MO.gen) return;
+      const took = Date.now() - started;
+      if (took > MO.cfg.intervalMs) throw failure('cycle', 'took ' + took + ' ms, longer than one interval');
+      const book = ME.readBook(pair[0], DEPTH_LIMIT);
+      const price = parseFloat(pair[1] && pair[1].price);
+      if (!Number.isFinite(price)) throw failure('ticker', 'no price in response');
+
+      const tick = ME.step(MO.state, { book, price, time: started },
+        { window: MO.cfg.window, warmup: MO.cfg.warmup, maxGapMs: 1.5 * MO.cfg.intervalMs, signalMin: MO.cfg.signalMin, minPriceMove: MO.cfg.minPriceMove });
+      MO.ok++; MO.okOnBase++;
+      if (MO.log.length < 5000) MO.log.push({ id: pair[0].lastUpdateId, t: started, iv: MO.cfg.intervalMs });
+      // Display work is isolated: a rendering error can never invalidate the engine or alter its history.
+      try { moOnTick(tick, pair[0]); } catch (err) { /* display only */ }
+    } catch (err) {
+      if (myGen !== MO.gen) return;
+      moOnFailure(err);
+    } finally {
+      clearTimeout(killer);
+      ctl.abort();
+      if (MO.busyGen === myGen) MO.busyGen = -1;
+      if (myGen === MO.gen) moSchedule();
+    }
+  }
+
+  function moOnTick(t, depth) {
+    const now = Date.now();
+    MO.lastOkAt = now; MO.lastTick = t; MO.failed = false; MO.err = '';
+    // an address that answers from a cache would hand back the same book twice: say so instead of reading it as "no change"
+    const repeated = depth && depth.lastUpdateId != null && depth.lastUpdateId === MO.lastBookId;
+    MO.lastBookId = depth ? depth.lastUpdateId : null;
+    MO.recent.push(repeated ? 1 : 0); if (MO.recent.length > 60) MO.recent.shift();
+    if (repeated) MO.repeats++;
+    const rep = MO.recent.reduce((a, v) => a + v, 0);
+    MO.warn = t.stalled ? 'Timer stalled. Baseline reset.'
+      : t.kind === 'valid' && (!t.bidCovered || !t.askCovered) ? 'Depth did not cover the whole ' + (!t.bidCovered ? 'bid' : 'ask') + ' range.'
+      : rep >= 3 ? 'Binance returned the same order book ' + rep + ' times in the last ' + MO.recent.length + ' requests. Deltas may read low.' : '';
+    if (t.signal) moAddSignal(t, now);
+    moRender();
+  }
+
+  function moOnFailure(err) {
+    MO.fails++;
+    if (MO.log.length < 5000) MO.log.push({ fail: true });
+    ME.invalidate(MO.state);
+    MO.failed = true;
+    const waitS = noteRateLimit(err);
+    MO.err = waitS ? 'Binance rate limit (' + err.message + '). Next request in ' + waitS + ' s.' : 'Request failed (' + err.message + ').';
+    // an address that has never answered (blocked in this country or on this network): try the next one
+    if (!waitS && MO.okOnBase === 0) MO.baseIdx = (MO.baseIdx + 1) % REST_BASES.length;
+    moRender();
+  }
+
+  function moAddSignal(t, at) {
+    const rec = { id: MO.signals.length + 1, at: at, tick: t };
+    MO.signals.push(rec);
+    const row = document.createElement('div');
+    row.className = t.strong ? 'mo-row strong' : 'mo-row';          // strong: larger side changed by more than 500 ETH
+    const line = cls => { const d = document.createElement('div'); d.className = cls; row.appendChild(d); return d; };
+    const span = (parent, cls, text) => { const x = document.createElement('span'); if (cls) x.className = cls; x.textContent = text; parent.appendChild(x); return x; };
+    const kv = (parent, k, v, first) => { if (!first) parent.appendChild(document.createTextNode(' · ')); span(parent, 'k', k + ' '); parent.appendChild(document.createTextNode(v)); };
+    const r1 = line('r1');
+    const sg = span(r1, 'sg', '');
+    span(sg, isLong(t.signal) ? 'ar long' : 'ar short', isLong(t.signal) ? '▲' : '▼');
+    sg.appendChild(document.createTextNode(' ' + sentence(t.signal)));
+    span(r1, 'tm', stamp(at));
+    const r2 = line('r2');
+    const pr = span(r2, 'pr', ''); kv(pr, 'Price', NF2.format(t.price) + ' (' + pxSigned(t.priceChange) + ')', true);
+    const z = span(r2, 'z', ''); kv(z, 'Z', t.score.toFixed(4), true);
+    const r3 = line('r3');
+    kv(r3, 'Bid Δ', t.bidDelta === 0 ? '0.0000' : ethSigned(t.bidDelta), true); kv(r3, 'Ask Δ', t.askDelta === 0 ? '0.0000' : ethSigned(t.askDelta)); kv(r3, 'Gap', eth(t.gap));
+    const r4 = line('r4');
+    kv(r4, 'Median gap', eth(t.median), true); kv(r4, 'Scale', eth(t.scale));
+    els.moList.insertBefore(row, els.moEmpty.nextSibling);
+    while (els.moList.children.length > MO_ROWS + 1) els.moList.removeChild(els.moList.lastChild);
+    els.moEmpty.hidden = true;
+  }
+
+  function moStatus() {
+    const now = Date.now();
+    if (navigator.onLine === false) return ['offline', 'Offline'];
+    if (S.backoffUntil > now) return ['ratelimit', 'Rate limited, ' + Math.ceil((S.backoffUntil - now) / 1000) + ' s'];
+    if (MO.failed) return ['error', MO.ok ? 'Error' : 'Disconnected'];
+    if (!MO.lastOkAt) return ['connecting', 'Connecting'];
+    if (now - MO.lastOkAt > Math.max(3 * MO.cfg.intervalMs, 6000)) return ['stale', 'Stale'];
+    const n = MO.state.gaps.length;
+    if (n < MO.cfg.warmup) return ['warmup', 'Warm-up ' + n + ' / ' + MO.cfg.warmup + ' valid ticks'];
+    return ['live', 'Live'];
+  }
+  function moRender() {
+    const st = moStatus(), n = MO.signals.length, strong = MO.signals.filter(r => r.tick.strong).length;
+    if (els.moState.dataset.state !== st[0]) els.moState.dataset.state = st[0];
+    setText(els.moStateText, st[1] + (n ? ' · ' + n + ' signal' + (n === 1 ? '' : 's') + (strong ? ' (' + strong + ' strong)' : '') : ''));
+    setText(els.tabMomentum, 'Momentum' + (n ? ' (' + n + ')' : ''));
+    setText(els.moRule, 'Z ≥ ' + MO.cfg.signalMin + ' · price move ≥ ' + MO.cfg.minPriceMove + ' USDT · strong above ' + ME.STRONG_DELTA + ' ETH · order book and price every ' + MO.cfg.intervalMs / 1000 + ' s');
+    const t = MO.lastTick;
+    if (t) {
+      const what = t.signal ? sentence(t.signal) : t.kind !== 'valid' ? sentence(t.note) : (t.score != null ? 'Z ' + t.score.toFixed(2) + ' · ' : '') + sentence(t.note || 'no signal');
+      setText(els.moLast, hms(t.time) + ' · ' + NF2.format(t.price) + (t.kind === 'valid' ? ' (' + (t.priceChange === 0 ? '0.00' : pxSigned(t.priceChange)) + ') · Bid Δ ' + (t.bidDelta === 0 ? '0.0000' : ethSigned(t.bidDelta)) + ' · Ask Δ ' + (t.askDelta === 0 ? '0.0000' : ethSigned(t.askDelta)) : '') + ' · ' + what);
+    }
+    const warn = MO.failed ? MO.err : MO.warn;
+    if (warn) { setText(els.moWarn, warn); els.moWarn.hidden = false; } else els.moWarn.hidden = true;
+  }
+  setInterval(moRender, 1000);                                       // keeps the stale and rate-limit read-outs current
+
+  function moStart() { MO.plannedAt = Date.now() - MO.cfg.intervalMs; moSchedule(); }
+  function moRestart() {
+    MO.gen++;
+    if (MO.ctl) MO.ctl.abort();
+    ME.invalidate(MO.state);
+    if (MO.log.length < 5000) MO.log.push({ restart: true });
+    moStart();
+  }
+
+  /* =====================================================================================
+     SETTINGS TAB: which signals and labels show on the chart
+     ===================================================================================== */
+  const rowsByKind = {};
+  function buildSettings() {
+    KINDS.forEach(([key, name, desc, on, group, glyph, colour]) => {
+      const row = document.createElement('label'), gl = document.createElement('span'), tx = document.createElement('span'), ds = document.createElement('span'),
+        ct = document.createElement('span'), sw = document.createElement('span'), inp = document.createElement('input'), knob = document.createElement('i');
+      row.className = 'set-row'; gl.className = glyph.length > 1 ? 'gl word' : 'gl'; gl.textContent = glyph; gl.style.color = colour; gl.setAttribute('aria-hidden', 'true');
+      tx.className = 'nm'; tx.textContent = name; ds.className = 'ds'; ds.textContent = desc; tx.appendChild(ds);
+      ct.className = 'ct'; ct.textContent = '';
+      sw.className = 'sw'; inp.type = 'checkbox'; inp.id = 'sw_' + key; inp.checked = prefs[key]; inp.setAttribute('role', 'switch'); inp.setAttribute('aria-label', 'Show ' + name + ' on the chart');
+      inp.addEventListener('change', () => { prefs[key] = inp.checked; savePrefs(); refreshMarkers(); });
+      sw.append(inp, knob); row.append(gl, tx, ct, sw);
+      (group === 'signal' ? els.setSignals : els.setLabels).appendChild(row);
+      rowsByKind[key] = { inp: inp, ct: ct };
+    });
+    els.btnReset.addEventListener('click', () => {
+      KINDS.forEach(k => { prefs[k[0]] = k[3]; rowsByKind[k[0]].inp.checked = k[3]; });
+      savePrefs(); refreshMarkers();
+    });
+  }
+  function renderCounts() {
+    const n = {};
+    K.all.forEach(m => { n[m.type] = (n[m.type] || 0) + 1; });
+    KINDS.forEach(k => { if (rowsByKind[k[0]]) setText(rowsByKind[k[0]].ct, K.feed.count() ? NF0.format(n[k[0]] || 0) : ''); });
+  }
+  function renderBacktest() {
+    const n = K.feed.count();
+    if (!n) { setText(els.setBacktest, 'Waiting for candles.'); return; }
+    const first = C.bars[K.anchor], ev = K.feed.events, entries = ev.filter(e => e.kind === 'entry');
+    setText(els.setBacktest, 'Backtest: ' + NF0.format(n) + ' closed 1 minute candles since ' + dayHm(first.t) + ' · ' + NF0.format(entries.length) + ' entries (' +
+      entries.filter(e => e.dir > 0).length + ' long, ' + entries.filter(e => e.dir < 0).length + ' short)' + (n < 1000 ? ' · fewer than 1,000 candles could be loaded' : ''));
+  }
+
+  function showTab(which) {
+    [['chart', els.tabChart, els.paneChart], ['momentum', els.tabMomentum, els.paneMomentum], ['settings', els.tabSettings, els.paneSettings]].forEach(([name, tab, pane]) => {
+      tab.setAttribute('aria-selected', name === which ? 'true' : 'false');
+      pane.hidden = name !== which;
+    });
+  }
+
+  /* =====================================================================================
+     START
+     ===================================================================================== */
+  loadPrefs();
+  buildSettings();
+  els.tabChart.addEventListener('click', () => showTab('chart'));
+  els.tabMomentum.addEventListener('click', () => showTab('momentum'));
+  els.tabSettings.addEventListener('click', () => showTab('settings'));
+  loadChartLib(0);
+  moRender();
+  moStart();
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('pageshow', e => { if (e.persisted) wake(); });
+  window.addEventListener('online', wake);
+  window.addEventListener('offline', () => setStatus('offline'));
+  connect();
+
+  // read-only view of the internals, for checking the tool from the console
+  window.Cluster = {
+    diag: () => ({ status: S.status, stale: S.stale, price: S.px, wsBase: WS_BASES[S.wsIdx], restBase: REST_BASES[S.restIdx], sockets: S.counts.sockets,
+      loaded: C.loaded, bars: C.bars.length, fed: K.feed.count(), next: K.next, anchor: K.anchor, rebuilds: K.rebuilds, histLoads: C.histLoads,
+      lastBar: C.bars.length ? Object.assign({}, C.bars[C.bars.length - 1]) : null,
+      chart: { ready: !!C.chart, failed: C.failed, drawn: C.candle ? C.candle.data().length : 0, drawnLast: C.candle && C.candle.data().length ? C.candle.data()[C.candle.data().length - 1] : null,
+        markers: C.markers ? C.markers.markers().length : 0, scroll: C.chart ? C.chart.timeScale().scrollPosition() : 0 },
+      timer: C.timer, timerOnChart: C.candle ? C.candle.options().title : null, prefs: Object.assign({}, prefs) }),
+    events: () => K.feed.events.map(e => ({ t: e.t, kind: e.kind, dir: e.dir, name: e.name, score: e.score, warnings: e.warnings })),
+    labels: () => K.feed.labels().map(l => l.type + '@' + l.i),
+    shown: () => K.shownMarkers.map(m => ({ t: m.t, type: m.type, text: m.text, position: m.position, shape: m.shape })),
+    scrollChart: bars => { if (C.chart) C.chart.timeScale().scrollToPosition(bars, false); },
+    hover: t => { C.hoverT = t; renderDetail(); }
+  };
+  window.Momo = {
+    diag: () => ({ status: moStatus(), ok: MO.ok, fails: MO.fails, valid: MO.state.gaps.length, signals: MO.signals.length, base: REST_BASES[MO.baseIdx], repeats: MO.repeats, warn: MO.failed ? MO.err : MO.warn,
+      intervalMs: MO.cfg.intervalMs, last: MO.lastTick ? { kind: MO.lastTick.kind, note: MO.lastTick.note, signal: MO.lastTick.signal, stalled: MO.lastTick.stalled } : null }),
+    signals: () => MO.signals.map(r => ({ signal: r.tick.signal, strong: r.tick.strong, price: r.tick.price, priceChange: r.tick.priceChange, bidDelta: r.tick.bidDelta, askDelta: r.tick.askDelta, gap: r.tick.gap, median: r.tick.median, scale: r.tick.scale, score: r.tick.score })),
+    log: () => MO.log.slice(),
+    // for checking the tool: a shorter interval lets a test run many cycles quickly. The page itself never calls this.
+    setIntervalMs: ms => { MO.cfg.intervalMs = ms; moRestart(); }
+  };
+})();
+</script>
+</body>
+</html>
